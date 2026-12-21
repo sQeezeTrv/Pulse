@@ -420,7 +420,8 @@ class PreviewWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Сохранить снимок", "pulse-preview.png",
                                                "PNG (*.png);;JPEG (*.jpg *.jpeg)")
         if path:
-            if not self.preview.grab().save(path):
+            widget = self.preview_layout.itemAt(0).widget() if self.preview_layout.count() else self.preview
+            if not widget.grab().save(path):
                 QMessageBox.warning(self, "Снимок", "Не удалось сохранить изображение.")
 
     def toggle_fullscreen(self):
