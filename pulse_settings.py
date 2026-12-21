@@ -12,6 +12,8 @@ class PulseSettings:
     theme: str = "dark"
     meter_refresh_ms: int = 50
     audio_sources: list[str] = field(default_factory=list)
+    scenes: list[str] = field(default_factory=lambda: ["Основная"])
+    scene_sources: dict[str, str] = field(default_factory=dict)
 
     @staticmethod
     def config_path() -> Path:
