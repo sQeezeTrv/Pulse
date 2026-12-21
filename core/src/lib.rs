@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use xcap::{FrameReceiver, Monitor, VideoRecorder, VideoRecorderOptions};
+use xcap::{FrameReceiver, Monitor, VideoRecorder};
 
 /// Owns a continuous capture session for the primary display.
 #[pyclass(unsendable)]
@@ -28,7 +28,7 @@ impl CaptureSession {
             .ok_or_else(|| PyRuntimeError::new_err("No display was detected"))?;
 
         let started_at = Instant::now();
-        let (recorder, frames) = monitor.video_recorder_with_native_fps(VideoRecorderOptions::default()).map_err(|error| {
+        let (recorder, frames) = monitor.video_recorder().map_err(|error| {
             PyRuntimeError::new_err(format!("Cannot create capture session: {error}"))
         })?;
 
