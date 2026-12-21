@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.so
+*.pyd
+.venv/
+venv/
+target/
+.maturin/
