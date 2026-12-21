@@ -28,9 +28,9 @@ class AudioChannel(QFrame):
         header = QHBoxLayout()
         self.name = QLabel(device.description())
         self.name.setWordWrap(True)
-        self.mute = QPushButton("M")
+        self.mute = QPushButton("Звук")
         self.mute.setCheckable(True)
-        self.mute.setFixedWidth(32)
+        self.mute.setFixedWidth(52)
         self.mute.toggled.connect(self.set_muted)
         remove = QPushButton("×")
         remove.setFixedWidth(28)
@@ -45,7 +45,7 @@ class AudioChannel(QFrame):
         self.level.setFixedHeight(8)
         layout.addWidget(self.level)
         controls = QHBoxLayout()
-        controls.addWidget(QLabel("Volume"))
+        controls.addWidget(QLabel("Громкость"))
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(100)
@@ -54,7 +54,7 @@ class AudioChannel(QFrame):
         controls.addWidget(self.volume, 1)
         controls.addWidget(self.volume_label)
         layout.addLayout(controls)
-        self.status = QLabel("Connecting…")
+        self.status = QLabel("Подключение…")
         self.status.setObjectName("MutedText")
         layout.addWidget(self.status)
         self.poller = QTimer(self)
@@ -67,13 +67,13 @@ class AudioChannel(QFrame):
             self.audio = QAudioSource(self.device, self.audio_format, self)
             self.io = self.audio.start()
             if self.io is None:
-                self.status.setText("Input could not be opened")
+                self.status.setText("Не удалось открыть вход")
                 return
             self.audio.setVolume(self.gain)
             self.poller.start()
-            self.status.setText("Capturing input")
+            self.status.setText("Захват звука")
         except Exception as exc:
-            self.status.setText(f"Unavailable: {exc}")
+            self.status.setText(f"Недоступно: {exc}")
 
     def set_gain(self, value):
         self.gain = value / 100.0
@@ -83,8 +83,8 @@ class AudioChannel(QFrame):
 
     def set_muted(self, muted):
         self.muted = muted
-        self.mute.setText("U" if muted else "M")
-        self.status.setText("Muted" if muted else "Capturing input")
+        self.mute.setText("Вкл" if muted else "Звук")
+        self.status.setText("Звук отключён" if muted else "Захват звука")
         if self.audio is not None:
             self.audio.setVolume(0.0 if muted else self.gain)
         if muted:
