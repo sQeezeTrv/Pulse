@@ -214,7 +214,8 @@ class PreviewWindow(QMainWindow):
         scene_header.addWidget(QLabel("СЦЕНЫ"))
         scene_header.addStretch(1)
         for label, callback in (("+", self.add_scene), ("✎", self.rename_scene),
-                                ("⧉", self.duplicate_scene), ("−", self.remove_scene)):
+                                ("⧉", self.duplicate_scene), ("↑", lambda: self.move_scene(-1)),
+                                ("↓", lambda: self.move_scene(1)), ("−", self.remove_scene)):
             button = QPushButton(label)
             button.setFixedWidth(32)
             button.clicked.connect(callback)
@@ -366,6 +367,17 @@ class PreviewWindow(QMainWindow):
             self.scene_list.takeItem(row)
             self.scene_list.setCurrentRow(max(0, row - 1))
             self._save_scenes()
+
+    def move_scene(self, offset):
+        row = self.scene_list.currentRow()
+        target = row + offset
+        if row < 0 or target < 0 or target >= self.scene_list.count():
+            return
+        item = self.scene_list.takeItem(row)
+        self.scene_list.insertItem(target, item)
+        self.scenes.insert(target, self.scenes.pop(row))
+        self.scene_list.setCurrentRow(target)
+        self._save_scenes()
 
     def _current_source_key(self):
         item = self.source_list.currentItem() if hasattr(self, "source_list") else None
