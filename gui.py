@@ -129,6 +129,9 @@ class PreviewWindow(QMainWindow):
         add_video = QPushButton("+ Add video source")
         add_video.clicked.connect(self.video_menu)
         sl.addWidget(add_video)
+        remove_video = QPushButton("Remove selected")
+        remove_video.clicked.connect(self.remove_video_source)
+        sl.addWidget(remove_video)
 
         preview_panel = QFrame()
         preview_panel.setObjectName("Panel")
@@ -297,9 +300,12 @@ class PreviewWindow(QMainWindow):
         kind, source = current.data(Qt.ItemDataRole.UserRole)
         if kind == "screen":
             self.stop_camera()
+            if self.capture is None:
+                self._start_capture()
             self.preview_stack.setCurrentWidget(self.preview)
             self.preview_status.setText("Capturing primary display")
         else:
+            self._stop_capture()
             self.start_camera(source)
 
     def start_camera(self, device):
@@ -361,12 +367,41 @@ class PreviewWindow(QMainWindow):
             if device_key(device) in wanted:
                 self.add_audio(device)
 
+    def _stop_capture(self):
+        if self.capture is not None:
+            try:
+                self.capture.stop()
+            except Exception:
+                pass
+            self.capture = None
+
     def _start_capture(self):
+        if self.capture is not None:
+            return
         try:
             self.capture = CaptureSession()
         except Exception as exc:
             self.preview.setText("Screen capture could not be started")
             self.preview_status.setText(str(exc))
+            self.capture = None
+
+    def remove_video_source(self):
+        item = self.source_list.currentItem()
+        if item is None:
+            return
+        kind, source = item.data(Qt.ItemDataRole.UserRole)
+        if kind == "screen":
+            self._stop_capture()
+        else:
+            self.camera_keys.discard(device_key(source))
+            if self.camera is not None:
+                self.stop_camera()
+        row = self.source_list.row(item)
+        self.source_list.takeItem(row)
+        if self.source_list.count():
+            self.source_list.setCurrentRow(min(row, self.source_list.count() - 1))
+        else:
+            self._add_screen()
 
     def update_preview(self):
         if self.capture is None or self.preview_stack.currentWidget() is not self.preview:
@@ -437,11 +472,7 @@ class PreviewWindow(QMainWindow):
         self.stop_camera()
         for channel in self.audio_channels:
             channel.close()
-        if self.capture is not None:
-            try:
-                self.capture.stop()
-            except Exception:
-                pass
+        self._stop_capture()
         event.accept()
 
 def main():
