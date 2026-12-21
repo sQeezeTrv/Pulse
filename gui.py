@@ -51,11 +51,16 @@ class PreviewWindow(QMainWindow):
             self.capture = None
             return
 
-        self._last_frame_at = time.monotonic()
-        self._frame_count = 0
-        self._fps = 0.0
+        self._last_capture_timestamp: float | None = None
+        self._capture_fps = 0.0
+        self._last_frame_age_ms = 0.0
+        self._displayed_frames = 0
+        self._fps_window_started = time.monotonic()
+        self._preview_fps = 0.0
+        self._last_dimensions: tuple[int, int] | None = None
 
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(16)
         self.timer.timeout.connect(self.update_preview)
         self.timer.start()
@@ -71,37 +76,64 @@ class PreviewWindow(QMainWindow):
             self.status.setText(f"Capture stopped: {exc}")
             return
 
-        if frame is None:
-            return
-
-        width, height, pixels = frame
-        image = QImage(
-            pixels,
-            width,
-            height,
-            width * 4,
-            QImage.Format.Format_RGBA8888,
-        ).copy()
-
-        pixmap = QPixmap.fromImage(image)
-        scaled = pixmap.scaled(
-            self.preview.size(),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        self.preview.setPixmap(scaled)
-
-        self._frame_count += 1
         now = time.monotonic()
-        elapsed = now - self._last_frame_at
-        if elapsed >= 1.0:
-            self._fps = self._frame_count / elapsed
-            self._frame_count = 0
-            self._last_frame_at = now
 
-        self.status.setText(
-            f"Primary display  •  {width} × {height}  •  {self._fps:.1f} FPS"
+        if frame is not None:
+            width, height, pixels, capture_timestamp, frame_age = frame
+
+            if self._last_capture_timestamp is not None:
+                delta = capture_timestamp - self._last_capture_timestamp
+                if delta > 0:
+                    instantaneous_fps = 1.0 / delta
+                    self._capture_fps = (
+                        instantaneous_fps
+                        if self._capture_fps == 0
+                        else self._capture_fps * 0.75 + instantaneous_fps * 0.25
+                    )
+            self._last_capture_timestamp = capture_timestamp
+            self._last_frame_age_ms = frame_age * 1000.0
+
+            image = QImage(
+                pixels,
+                width,
+                height,
+                width * 4,
+                QImage.Format.Format_RGBA8888,
+            )
+            pixmap = QPixmap.fromImage(image)
+
+            # FastTransformation avoids spending CPU time on smooth resampling
+            # for every incoming desktop frame.
+            scaled = pixmap.scaled(
+                self.preview.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.FastTransformation,
+            )
+            self.preview.setPixmap(scaled)
+            self._last_dimensions = (width, height)
+            self._displayed_frames += 1
+
+        elapsed = now - self._fps_window_started
+        if elapsed >= 1.0:
+            self._preview_fps = self._displayed_frames / elapsed
+            self._displayed_frames = 0
+            self._fps_window_started = now
+
+        dimensions = (
+            f"{self._last_dimensions[0]} × {self._last_dimensions[1]}"
+            if self._last_dimensions
+            else "waiting for first frame"
         )
+        self.status.setText(
+            f"Primary display  •  {dimensions}  •  "
+            f"Capture: {self._capture_fps:.1f} FPS  •  "
+            f"Preview: {self._preview_fps:.1f} FPS  •  "
+            f"Frame age: {self._last_frame_age_ms:.0f} ms"
+        )
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # The next received frame will be scaled to the new preview size.
 
     def closeEvent(self, event) -> None:
         if self.capture is not None:
