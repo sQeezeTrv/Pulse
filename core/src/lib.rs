@@ -1,6 +1,6 @@
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use xcap::{FrameReceiver, Monitor, VideoRecorder, VideoRecorderOptions};
+use xcap::{FrameReceiver, Monitor, VideoRecorder};
 
 /// Owns a continuous capture session for the primary display.
 ///
@@ -27,15 +27,11 @@ impl CaptureSession {
             .or_else(|| monitors.first().cloned())
             .ok_or_else(|| PyRuntimeError::new_err("No display was detected"))?;
 
-        let options = VideoRecorderOptions::default()
-            .fps(30)
-            .channel_capacity(1);
-
-        let (recorder, frames) = monitor
-            .video_recorder_with_options(options)
-            .map_err(|error| {
-                PyRuntimeError::new_err(format!("Cannot create capture session: {error}"))
-            })?;
+        // XCap 0.10.2 exposes the configurable recorder constructor only on
+        // macOS and Windows. Linux uses video_recorder() with backend defaults.
+        let (recorder, frames) = monitor.video_recorder().map_err(|error| {
+            PyRuntimeError::new_err(format!("Cannot create capture session: {error}"))
+        })?;
 
         recorder.start().map_err(|error| {
             PyRuntimeError::new_err(format!("Cannot start desktop capture: {error}"))
