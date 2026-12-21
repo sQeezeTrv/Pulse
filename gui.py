@@ -106,7 +106,7 @@ class SettingsDialog(QDialog):
         appf.addRow("Тема", self.theme)
         layout.addWidget(appearance)
 
-        note = QLabel("Частота ограничивает обновление интерфейса. Фактическая частота захвата зависит от дисплея и драйвера.")
+        note = QLabel("Предпросмотр опрашивает новые кадры с выбранной частотой. Реальный FPS захвата зависит от композитора и изменения изображения.")
         note.setWordWrap(True)
         note.setObjectName("MutedText")
         layout.addWidget(note)
@@ -306,8 +306,10 @@ class PreviewWindow(QMainWindow):
         main.addLayout(footer)
         self.setCentralWidget(root)
 
-        self.scenes = ["Основная"]
-        self.scene_list.addItem(self.scenes[0])
+        self.scenes = list(self.settings.scenes or ["Основная"])
+        self.scene_active_source = dict(self.settings.scene_sources)
+        for scene in self.scenes:
+            self.scene_list.addItem(scene)
         self.scene_list.setCurrentRow(0)
         self._scene_shortcuts = []
         for index in range(9):
@@ -321,8 +323,10 @@ class PreviewWindow(QMainWindow):
         name = name.strip()
         if ok and name and name not in self.scenes:
             self.scenes.append(name)
+            self.scene_active_source[name] = self._current_source_key()
             self.scene_list.addItem(name)
             self.scene_list.setCurrentRow(len(self.scenes) - 1)
+            self._save_scenes()
 
     def rename_scene(self):
         item = self.scene_list.currentItem()
@@ -333,7 +337,9 @@ class PreviewWindow(QMainWindow):
         if ok and name and name not in self.scenes:
             old = item.text()
             self.scenes[self.scenes.index(old)] = name
+            self.scene_active_source[name] = self.scene_active_source.pop(old, "")
             item.setText(name)
+            self._save_scenes()
 
     def duplicate_scene(self):
         item = self.scene_list.currentItem()
@@ -344,8 +350,10 @@ class PreviewWindow(QMainWindow):
         name = name.strip()
         if ok and name and name not in self.scenes:
             self.scenes.append(name)
+            self.scene_active_source[name] = self.scene_active_source.get(item.text(), self._current_source_key())
             self.scene_list.addItem(name)
             self.scene_list.setCurrentRow(len(self.scenes) - 1)
+            self._save_scenes()
 
     def remove_scene(self):
         if self.scene_list.count() <= 1:
@@ -353,13 +361,39 @@ class PreviewWindow(QMainWindow):
             return
         row = self.scene_list.currentRow()
         if row >= 0:
-            self.scenes.pop(row)
+            removed = self.scenes.pop(row)
+            self.scene_active_source.pop(removed, None)
             self.scene_list.takeItem(row)
             self.scene_list.setCurrentRow(max(0, row - 1))
+            self._save_scenes()
+
+    def _current_source_key(self):
+        item = self.source_list.currentItem() if hasattr(self, "source_list") else None
+        if item is None:
+            return ""
+        kind, source = item.data(Qt.ItemDataRole.UserRole)
+        label = source.description() if source is not None and hasattr(source, "description") else ""
+        return f"{kind}:{label}"
+
+    def _save_scenes(self):
+        self.settings.scenes = list(self.scenes)
+        self.settings.scene_sources = dict(self.scene_active_source)
+        self.settings.save()
 
     def select_scene(self, current, previous):
-        if current is not None:
-            self.status.setText("● СЦЕНА: " + current.text())
+        if current is None:
+            return
+        name = current.text()
+        self.status.setText("● СЦЕНА: " + name)
+        wanted = self.scene_active_source.get(name, "")
+        if wanted:
+            for row in range(self.source_list.count()):
+                candidate = self.source_list.item(row)
+                kind, source = candidate.data(Qt.ItemDataRole.UserRole)
+                label = source.description() if source is not None and hasattr(source, "description") else ""
+                if f"{kind}:{label}" == wanted:
+                    self.source_list.setCurrentItem(candidate)
+                    break
 
     def move_source(self, offset):
         row = self.source_list.currentRow()
@@ -422,17 +456,6 @@ class PreviewWindow(QMainWindow):
         for device in devices:
             action = cameras.addAction(device.description())
             action.triggered.connect(lambda checked=False,d=device: self.add_camera(d))
-        windows_menu = menu.addMenu("Окно приложения")
-        try:
-            windows = QWindowCapture.capturableWindows()
-        except Exception:
-            windows = []
-        if not windows:
-            empty = windows_menu.addAction("Окна недоступны в этой среде")
-            empty.setEnabled(False)
-        for window in windows:
-            action = windows_menu.addAction(window.description() or "Окно без названия")
-            action.triggered.connect(lambda checked=False,w=window: self.add_window(w))
         sender = self.sender()
         menu.exec(sender.mapToGlobal(sender.rect().bottomLeft()))
 
@@ -465,6 +488,10 @@ class PreviewWindow(QMainWindow):
             return
         kind, source = current.data(Qt.ItemDataRole.UserRole)
         self.active_kind = kind
+        scene_item = self.scene_list.currentItem()
+        if scene_item is not None:
+            self.scene_active_source[scene_item.text()] = self._current_source_key()
+            self._save_scenes()
         if kind == "screen":
             self.stop_camera()
             self.stop_window()
