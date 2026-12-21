@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use xcap::{FrameReceiver, Monitor, VideoRecorder, VideoRecorderOptions};
@@ -18,8 +16,9 @@ struct CaptureSession {
 impl CaptureSession {
     #[new]
     fn new() -> PyResult<Self> {
-        let monitors = Monitor::all()
-            .map_err(|error| PyRuntimeError::new_err(format!("Cannot enumerate displays: {error}")))?;
+        let monitors = Monitor::all().map_err(|error| {
+            PyRuntimeError::new_err(format!("Cannot enumerate displays: {error}"))
+        })?;
 
         let monitor = monitors
             .iter()
@@ -34,11 +33,13 @@ impl CaptureSession {
 
         let (recorder, frames) = monitor
             .video_recorder_with_options(options)
-            .map_err(|error| PyRuntimeError::new_err(format!("Cannot create capture session: {error}")))?;
+            .map_err(|error| {
+                PyRuntimeError::new_err(format!("Cannot create capture session: {error}"))
+            })?;
 
-        recorder
-            .start()
-            .map_err(|error| PyRuntimeError::new_err(format!("Cannot start desktop capture: {error}")))?;
+        recorder.start().map_err(|error| {
+            PyRuntimeError::new_err(format!("Cannot start desktop capture: {error}"))
+        })?;
 
         Ok(Self { recorder, frames })
     }
@@ -64,9 +65,9 @@ impl CaptureSession {
 
     /// Stop the capture stream and release the backend resources.
     fn stop(&self) -> PyResult<()> {
-        self.recorder
-            .stop()
-            .map_err(|error| PyRuntimeError::new_err(format!("Cannot stop desktop capture: {error}")))
+        self.recorder.stop().map_err(|error| {
+            PyRuntimeError::new_err(format!("Cannot stop desktop capture: {error}"))
+        })
     }
 }
 
