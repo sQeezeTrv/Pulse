@@ -1,14 +1,14 @@
 from __future__ import annotations
 import sys, time
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtGui import QImage, QPixmap, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QCamera, QMediaCaptureSession, QMediaDevices, QWindowCapture
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame,
     QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow,
     QMenu, QMessageBox, QPushButton, QProgressBar, QScrollArea, QSlider,
-    QSplitter, QVBoxLayout, QWidget,
+    QSplitter, QVBoxLayout, QWidget, QInputDialog, QFileDialog,
 )
 from pulse_audio import AudioChannel, device_key
 from pulse_settings import PulseSettings
@@ -159,8 +159,9 @@ class PreviewWindow(QMainWindow):
     def _build_ui(self):
         root = QWidget()
         main = QVBoxLayout(root)
-        main.setContentsMargins(14,12,14,12)
-        main.setSpacing(10)
+        main.setContentsMargins(12, 10, 12, 10)
+        main.setSpacing(8)
+
         header = QHBoxLayout()
         brand = QLabel("PULSE")
         brand.setStyleSheet("font-size:22px;font-weight:800;letter-spacing:2px")
@@ -174,23 +175,7 @@ class PreviewWindow(QMainWindow):
         header.addWidget(self.status)
         main.addLayout(header)
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.splitter.setChildrenCollapsible(False)
-        sources = QFrame()
-        sources.setObjectName("Panel")
-        sources.setMinimumWidth(170)
-        sl = QVBoxLayout(sources)
-        sl.addWidget(QLabel("ИСТОЧНИКИ"))
-        self.source_list = QListWidget()
-        self.source_list.currentItemChanged.connect(self.select_source)
-        sl.addWidget(self.source_list,1)
-        add_video = QPushButton("+ Добавить источник")
-        add_video.clicked.connect(self.video_menu)
-        sl.addWidget(add_video)
-        remove_video = QPushButton("Удалить выбранный")
-        remove_video.clicked.connect(self.remove_video_source)
-        sl.addWidget(remove_video)
-
+        # Большая область предпросмотра сверху.
         preview_panel = QFrame()
         preview_panel.setObjectName("Panel")
         pl = QVBoxLayout(preview_panel)
@@ -202,28 +187,81 @@ class PreviewWindow(QMainWindow):
         ph.addWidget(self.resolution)
         pl.addLayout(ph)
         self.preview_layout = QVBoxLayout()
-        self.preview_layout.setContentsMargins(0,0,0,0)
+        self.preview_layout.setContentsMargins(0, 0, 0, 0)
         self.preview = QLabel("Запуск захвата экрана…")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(240,160)
+        self.preview.setMinimumSize(240, 160)
         self.preview.setStyleSheet("background:transparent;border:0;color:#929ba8")
         self.camera_preview = QVideoWidget()
         self.window_preview = QVideoWidget()
         self.preview_layout.addWidget(self.preview)
-        pl.addLayout(self.preview_layout,1)
+        pl.addLayout(self.preview_layout, 1)
         self.preview_status = QLabel("Захват основного экрана")
         self.preview_status.setObjectName("MutedText")
         pl.addWidget(self.preview_status)
 
+        # Нижняя рабочая панель: сцены над источниками, микшер рядом.
+        bottom = QSplitter(Qt.Orientation.Horizontal)
+        bottom.setChildrenCollapsible(False)
+        left_dock = QSplitter(Qt.Orientation.Vertical)
+        left_dock.setChildrenCollapsible(False)
+        left_dock.setMinimumWidth(360)
+
+        scenes_panel = QFrame()
+        scenes_panel.setObjectName("Panel")
+        scene_layout = QVBoxLayout(scenes_panel)
+        scene_header = QHBoxLayout()
+        scene_header.addWidget(QLabel("СЦЕНЫ"))
+        scene_header.addStretch(1)
+        for label, callback in (("+", self.add_scene), ("✎", self.rename_scene),
+                                ("⧉", self.duplicate_scene), ("−", self.remove_scene)):
+            button = QPushButton(label)
+            button.setFixedWidth(32)
+            button.clicked.connect(callback)
+            scene_header.addWidget(button)
+        scene_layout.addLayout(scene_header)
+        self.scene_list = QListWidget()
+        self.scene_list.setMaximumHeight(120)
+        self.scene_list.currentItemChanged.connect(self.select_scene)
+        scene_layout.addWidget(self.scene_list)
+
+        sources_panel = QFrame()
+        sources_panel.setObjectName("Panel")
+        sl = QVBoxLayout(sources_panel)
+        source_header = QHBoxLayout()
+        source_header.addWidget(QLabel("ИСТОЧНИКИ"))
+        source_header.addStretch(1)
+        sl.addLayout(source_header)
+        self.source_list = QListWidget()
+        self.source_list.currentItemChanged.connect(self.select_source)
+        sl.addWidget(self.source_list, 1)
+        source_buttons = QHBoxLayout()
+        add_video = QPushButton("+ Добавить")
+        add_video.clicked.connect(self.video_menu)
+        remove_video = QPushButton("Удалить")
+        remove_video.clicked.connect(self.remove_video_source)
+        up_video = QPushButton("↑")
+        up_video.setToolTip("Переместить источник выше")
+        up_video.clicked.connect(lambda: self.move_source(-1))
+        down_video = QPushButton("↓")
+        down_video.setToolTip("Переместить источник ниже")
+        down_video.clicked.connect(lambda: self.move_source(1))
+        for button in (add_video, remove_video, up_video, down_video):
+            source_buttons.addWidget(button)
+        sl.addLayout(source_buttons)
+
+        left_dock.addWidget(scenes_panel)
+        left_dock.addWidget(sources_panel)
+        left_dock.setSizes([130, 230])
+
         mixer = QFrame()
         mixer.setObjectName("Panel")
-        mixer.setMinimumWidth(190)
+        mixer.setMinimumWidth(300)
         ml = QVBoxLayout(mixer)
         mh = QHBoxLayout()
         mh.addWidget(QLabel("АУДИОМИКШЕР"))
         mh.addStretch(1)
-        add_audio = QPushButton("+")
-        add_audio.setFixedWidth(34)
+        add_audio = QPushButton("+ Добавить")
         add_audio.clicked.connect(self.audio_menu)
         mh.addWidget(add_audio)
         ml.addLayout(mh)
@@ -234,28 +272,116 @@ class PreviewWindow(QMainWindow):
         self.channels_layout = QVBoxLayout(self.mixer_body)
         self.channels_layout.addStretch(1)
         scroll.setWidget(self.mixer_body)
-        ml.addWidget(scroll,1)
-        note = QLabel("Системные аудиовходы. Сведение и захват звука отдельных приложений — следующий этап.")
+        ml.addWidget(scroll, 1)
+        note = QLabel("Аудиовходы системы. Сведение в общий выход и захват отдельных приложений пока не реализованы.")
         note.setObjectName("MutedText")
         note.setWordWrap(True)
         ml.addWidget(note)
 
-        self.splitter.addWidget(sources)
-        self.splitter.addWidget(preview_panel)
-        self.splitter.addWidget(mixer)
-        self.splitter.setSizes([230,850,300])
-        main.addWidget(self.splitter,1)
+        bottom.addWidget(left_dock)
+        bottom.addWidget(mixer)
+        bottom.setSizes([700, 500])
+
+        work_area = QSplitter(Qt.Orientation.Vertical)
+        work_area.setChildrenCollapsible(False)
+        work_area.addWidget(preview_panel)
+        work_area.addWidget(bottom)
+        work_area.setSizes([620, 280])
+        main.addWidget(work_area, 1)
 
         footer = QHBoxLayout()
-        hint = QLabel("Перетаскивайте границы панелей, чтобы менять их размер.")
+        hint = QLabel("Панели можно изменять перетаскиванием разделителей.")
         hint.setObjectName("MutedText")
         footer.addWidget(hint)
         footer.addStretch(1)
-        settings_btn = QPushButton("⚙  Настройки")
+        screenshot = QPushButton("Снимок предпросмотра")
+        screenshot.clicked.connect(self.save_screenshot)
+        footer.addWidget(screenshot)
+        fullscreen = QPushButton("Полный экран")
+        fullscreen.clicked.connect(self.toggle_fullscreen)
+        footer.addWidget(fullscreen)
+        settings_btn = QPushButton("⚙ Настройки")
         settings_btn.clicked.connect(self.open_settings)
         footer.addWidget(settings_btn)
         main.addLayout(footer)
         self.setCentralWidget(root)
+
+        self.scenes = ["Основная"]
+        self.scene_list.addItem(self.scenes[0])
+        self.scene_list.setCurrentRow(0)
+        self._scene_shortcuts = []
+        for index in range(9):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{index + 1}"), self)
+            shortcut.activated.connect(lambda i=index: self.scene_list.setCurrentRow(i)
+                                       if i < self.scene_list.count() else None)
+            self._scene_shortcuts.append(shortcut)
+
+    def add_scene(self):
+        name, ok = QInputDialog.getText(self, "Новая сцена", "Название сцены:")
+        name = name.strip()
+        if ok and name and name not in self.scenes:
+            self.scenes.append(name)
+            self.scene_list.addItem(name)
+            self.scene_list.setCurrentRow(len(self.scenes) - 1)
+
+    def rename_scene(self):
+        item = self.scene_list.currentItem()
+        if item is None:
+            return
+        name, ok = QInputDialog.getText(self, "Переименовать сцену", "Название:", text=item.text())
+        name = name.strip()
+        if ok and name and name not in self.scenes:
+            old = item.text()
+            self.scenes[self.scenes.index(old)] = name
+            item.setText(name)
+
+    def duplicate_scene(self):
+        item = self.scene_list.currentItem()
+        if item is None:
+            return
+        base = item.text() + " — копия"
+        name, ok = QInputDialog.getText(self, "Копировать сцену", "Название:", text=base)
+        name = name.strip()
+        if ok and name and name not in self.scenes:
+            self.scenes.append(name)
+            self.scene_list.addItem(name)
+            self.scene_list.setCurrentRow(len(self.scenes) - 1)
+
+    def remove_scene(self):
+        if self.scene_list.count() <= 1:
+            QMessageBox.information(self, "Сцены", "Нельзя удалить последнюю сцену.")
+            return
+        row = self.scene_list.currentRow()
+        if row >= 0:
+            self.scenes.pop(row)
+            self.scene_list.takeItem(row)
+            self.scene_list.setCurrentRow(max(0, row - 1))
+
+    def select_scene(self, current, previous):
+        if current is not None:
+            self.status.setText("● СЦЕНА: " + current.text())
+
+    def move_source(self, offset):
+        row = self.source_list.currentRow()
+        target = row + offset
+        if row < 0 or target < 0 or target >= self.source_list.count():
+            return
+        item = self.source_list.takeItem(row)
+        self.source_list.insertItem(target, item)
+        self.source_list.setCurrentRow(target)
+
+    def save_screenshot(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Сохранить снимок", "pulse-preview.png",
+                                               "PNG (*.png);;JPEG (*.jpg *.jpeg)")
+        if path:
+            if not self.preview.grab().save(path):
+                QMessageBox.warning(self, "Снимок", "Не удалось сохранить изображение.")
+
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
 
     def refresh_rate(self):
         screen = self.screen() or QApplication.primaryScreen()
