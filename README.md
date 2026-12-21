@@ -1,26 +1,22 @@
 # Pulse
 
-Pulse is an experimental desktop capture studio with a Python / PySide6 interface and a Rust capture core.
+Pulse — экспериментальная программа для захвата экрана и видеоисточников с интерфейсом Python / PySide6 и ядром захвата на Rust.
 
-## Current prototype
+## Возможности текущей версии
 
-- Primary-display capture and preview through the Rust `xcap` backend.
-- Camera selection and preview through Qt Multimedia.
-- Audio input selection, per-input capture, mute, input volume and peak meters.
-- Saved preferences for preview frame rate, scaling, meter refresh, theme and output preferences.
-- Configuration is stored in the platform application config directory.
+- Захват основного дисплея через Rust / xcap.
+- Предпросмотр веб-камеры.
+- Источники отдельных окон через Qt QWindowCapture, если это поддерживается Qt backend и оконной системой.
+- Список источников с переключением между ними.
+- Системные аудиовходы с индикаторами уровня, регулировкой и отключением.
+- Отдельное окно настроек: частота предпросмотра, масштабирование, статистика, тема и частота индикаторов.
+- Изменяемая ширина панелей и области предпросмотра.
+- Автоматическое сохранение настроек.
 
 ## Linux (CachyOS / Arch)
 
-Install native build dependencies:
-
 ```bash
 sudo pacman -S --needed base-devel clang pkgconf libxcb libxrandr dbus libpipewire
-```
-
-Create an environment and build the Rust extension:
-
-```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -28,15 +24,20 @@ maturin develop --release
 python gui.py
 ```
 
-On KDE Wayland, desktop capture uses the supported XDG Desktop Portal / PipeWire path. Qt Multimedia audio features on Linux require PipeWire or PulseAudio.
+Для аудиовходов Qt Multimedia использует PipeWire или PulseAudio. Захват окон зависит от FFmpeg backend Qt и поддержки оконной системы. В Wayland список доступных окон может быть ограничен композитором.
 
-## Architecture
+## Структура
 
-- `gui.py` — studio window, source selection, camera preview and screen preview.
-- `pulse_audio.py` — independent Qt audio-input channels and peak meters.
-- `pulse_settings.py` — persistent user preferences.
-- `core/` — Rust capture engine exposed to Python through PyO3.
+- gui.py — интерфейс, источники и предпросмотр.
+- pulse_audio.py — независимые каналы аудиовходов.
+- pulse_settings.py — настройки пользователя.
+- core/ — Rust-ядро захвата дисплея.
 
-## Current limitations
+## Что пока не реализовано
 
-This is an early studio prototype, not a full OBS replacement yet. Audio inputs are captured independently and metered, but they are not yet combined into a master mix or routed to a recording/streaming encoder. Output settings are saved as preferences for the next pipeline stage. Display capture currently targets the primary monitor; camera preview is selectable as a separate video source.
+Pulse пока не является полной заменой OBS:
+- нет записи в файл и трансляции;
+- нет общего аудиомикса и маршрутизации звука;
+- список аудиоисточников пока состоит из системных аудиовходов, а не отдельных потоков каждого приложения;
+- одновременное наложение нескольких видеослоёв пока не реализовано — можно переключаться между источниками;
+- захват окон зависит от возможностей Qt/FFmpeg и Wayland/X11.
