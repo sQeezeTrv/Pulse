@@ -25,6 +25,7 @@ QLabel{background:transparent;color:#e7eaf0}
 QLabel#MutedText{background:transparent;color:#929ba8}
 QFrame#Panel,QGroupBox,QFrame#AudioChannel{background:#20252d;border:1px solid #303844;border-radius:9px}
 QPushButton{background:#2b323d;border:1px solid #3a4553;border-radius:6px;padding:7px 10px}
+QPushButton#ToolButton{padding:3px 5px;min-width:25px;max-width:32px;min-height:25px;max-height:30px;font-weight:600}
 QPushButton:hover{background:#384352}
 QPushButton:checked{background:#365b83}
 QComboBox,QListWidget,QProgressBar{background:#20252d;border:1px solid #343d49;border-radius:5px;padding:5px}
@@ -44,6 +45,7 @@ QLabel{background:transparent;color:#202630}
 QLabel#MutedText{background:transparent;color:#687384}
 QFrame#Panel,QGroupBox,QFrame#AudioChannel{background:#fff;border:1px solid #d3dae3;border-radius:9px}
 QPushButton{background:#e5eaf0;border:1px solid #cbd3dd;border-radius:6px;padding:7px 10px}
+QPushButton#ToolButton{padding:3px 5px;min-width:25px;max-width:32px;min-height:25px;max-height:30px;font-weight:600}
 QPushButton:hover{background:#d8e0e9}
 QPushButton:checked{background:#c8def4}
 QComboBox,QListWidget,QProgressBar{background:#fff;border:1px solid #cbd3dd;border-radius:5px;padding:5px}
@@ -139,6 +141,7 @@ class PreviewWindow(QMainWindow):
         self.window_session = None
         self.audio_channels = []
         self.camera_keys = set()
+        self.window_keys = set()
         self.last_timestamp = None
         self.capture_fps = self.preview_fps = 0.0
         self.last_age_ms = 0.0
@@ -183,7 +186,7 @@ class PreviewWindow(QMainWindow):
 
         left_dock = QSplitter(Qt.Orientation.Vertical)
         left_dock.setChildrenCollapsible(False)
-        left_dock.setMinimumWidth(260)
+        left_dock.setMinimumWidth(235)
 
         scenes_panel = QFrame()
         scenes_panel.setObjectName("Panel")
@@ -191,24 +194,28 @@ class PreviewWindow(QMainWindow):
         scene_header = QHBoxLayout()
         scene_header.addWidget(QLabel("СЦЕНЫ"))
         scene_header.addStretch(1)
-        scene_actions = (
-            ("＋", "Создать сцену", self.add_scene),
-            ("✎", "Переименовать сцену", self.rename_scene),
-            ("Копия", "Дублировать сцену", self.duplicate_scene),
-            ("↑", "Переместить сцену выше", lambda: self.move_scene(-1)),
-            ("↓", "Переместить сцену ниже", lambda: self.move_scene(1)),
-            ("Удалить", "Удалить сцену", self.remove_scene),
-        )
-        for label, tooltip, callback in scene_actions:
-            button = QPushButton(label)
-            button.setToolTip(tooltip)
-            button.setAccessibleName(tooltip)
-            button.clicked.connect(callback)
-            scene_header.addWidget(button)
         scene_layout.addLayout(scene_header)
         self.scene_list = QListWidget()
         self.scene_list.currentItemChanged.connect(self.select_scene)
         scene_layout.addWidget(self.scene_list, 1)
+        scene_actions = (
+            ("＋", "Создать сцену", self.add_scene),
+            ("✎", "Переименовать сцену", self.rename_scene),
+            ("▣", "Дублировать сцену", self.duplicate_scene),
+            ("↑", "Переместить сцену выше", lambda: self.move_scene(-1)),
+            ("↓", "Переместить сцену ниже", lambda: self.move_scene(1)),
+            ("×", "Удалить сцену", self.remove_scene),
+        )
+        scene_tools = QHBoxLayout()
+        scene_tools.setSpacing(4)
+        for label, tooltip, callback in scene_actions:
+            button = QPushButton(label)
+            button.setObjectName("ToolButton")
+            button.setToolTip(tooltip)
+            button.setAccessibleName(tooltip)
+            button.clicked.connect(callback)
+            scene_tools.addWidget(button)
+        scene_layout.addLayout(scene_tools)
 
         sources_panel = QFrame()
         sources_panel.setObjectName("Panel")
@@ -221,17 +228,25 @@ class PreviewWindow(QMainWindow):
         self.source_list.currentItemChanged.connect(self.select_source)
         sl.addWidget(self.source_list, 1)
         source_buttons = QHBoxLayout()
-        add_video = QPushButton("＋ Добавить источник")
-        add_video.setToolTip("Добавить экран или веб-камеру")
+        add_video = QPushButton("＋")
+        add_video.setObjectName("ToolButton")
+        add_video.setToolTip("Добавить источник: экран, окно или веб-камера")
+        add_video.setAccessibleName("Добавить источник")
         add_video.clicked.connect(self.video_menu)
-        remove_video = QPushButton("Удалить")
+        remove_video = QPushButton("×")
+        remove_video.setObjectName("ToolButton")
         remove_video.setToolTip("Удалить выбранный источник")
+        remove_video.setAccessibleName("Удалить источник")
         remove_video.clicked.connect(self.remove_video_source)
-        up_video = QPushButton("↑ Выше")
+        up_video = QPushButton("↑")
+        up_video.setObjectName("ToolButton")
         up_video.setToolTip("Переместить источник выше")
+        up_video.setAccessibleName("Переместить источник выше")
         up_video.clicked.connect(lambda: self.move_source(-1))
-        down_video = QPushButton("↓ Ниже")
+        down_video = QPushButton("↓")
+        down_video.setObjectName("ToolButton")
         down_video.setToolTip("Переместить источник ниже")
+        down_video.setAccessibleName("Переместить источник ниже")
         down_video.clicked.connect(lambda: self.move_source(1))
         for button in (add_video, remove_video, up_video, down_video):
             source_buttons.addWidget(button)
@@ -239,7 +254,7 @@ class PreviewWindow(QMainWindow):
 
         left_dock.addWidget(scenes_panel)
         left_dock.addWidget(sources_panel)
-        left_dock.setSizes([260, 360])
+        left_dock.setSizes([220, 340])
 
         right_side = QSplitter(Qt.Orientation.Vertical)
         right_side.setChildrenCollapsible(False)
@@ -300,7 +315,7 @@ class PreviewWindow(QMainWindow):
         right_side.setSizes([650, 250])
         workspace.addWidget(left_dock)
         workspace.addWidget(right_side)
-        workspace.setSizes([420, 1080])
+        workspace.setSizes([320, 1180])
         main.addWidget(workspace, 1)
 
         footer = QHBoxLayout()
@@ -485,6 +500,21 @@ class PreviewWindow(QMainWindow):
         for device in devices:
             action = cameras.addAction(device.description())
             action.triggered.connect(lambda checked=False,d=device: self.add_camera(d))
+        windows_menu = menu.addMenu("Окно приложения")
+        try:
+            windows = QWindowCapture.capturableWindows()
+        except Exception as exc:
+            windows = []
+            windows_menu.setToolTip(str(exc))
+        if windows:
+            for window in windows:
+                title = window.description() or "Окно без названия"
+                action = windows_menu.addAction("▢  " + title)
+                action.triggered.connect(lambda checked=False, w=window: self.add_window(w))
+        else:
+            empty = windows_menu.addAction("Окна не обнаружены")
+            empty.setEnabled(False)
+            empty.setToolTip("Qt или графическая платформа не предоставили список доступных окон.")
         sender = self.sender()
         menu.exec(sender.mapToGlobal(sender.rect().bottomLeft()))
 
@@ -499,8 +529,12 @@ class PreviewWindow(QMainWindow):
         self.source_list.setCurrentItem(item)
 
     def add_window(self, window):
-        item = QListWidgetItem("▢  " + (window.description() or "Окно без названия"))
-        item.setData(Qt.ItemDataRole.UserRole, ("window",window))
+        title = window.description() or "Окно без названия"
+        if title in self.window_keys:
+            return
+        self.window_keys.add(title)
+        item = QListWidgetItem("▢  " + title)
+        item.setData(Qt.ItemDataRole.UserRole, ("window", window))
         self.source_list.addItem(item)
         self.source_list.setCurrentItem(item)
 
@@ -650,6 +684,7 @@ class PreviewWindow(QMainWindow):
             self.camera_keys.discard(device_key(source))
             self.stop_camera()
         elif kind == "window":
+            self.window_keys.discard(source.description() or "Окно без названия")
             self.stop_window()
         row = self.source_list.row(item)
         self.source_list.takeItem(row)
