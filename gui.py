@@ -21,8 +21,9 @@ except ImportError as exc:
 DARK = """
 QWidget{background:#171a20;color:#e7eaf0;font-size:13px}
 QMainWindow,QDialog{background:#12151a}
+QLabel{background:transparent;color:#e7eaf0}
+QLabel#MutedText{background:transparent;color:#929ba8}
 QFrame#Panel,QGroupBox,QFrame#AudioChannel{background:#20252d;border:1px solid #303844;border-radius:9px}
-QLabel#MutedText{color:#929ba8}
 QPushButton{background:#2b323d;border:1px solid #3a4553;border-radius:6px;padding:7px 10px}
 QPushButton:hover{background:#384352}
 QPushButton:checked{background:#365b83}
@@ -39,8 +40,9 @@ QSlider::handle:horizontal{background:#70a9dc;width:13px;margin:-5px 0;border-ra
 LIGHT = """
 QWidget{background:#f2f4f7;color:#202630;font-size:13px}
 QMainWindow,QDialog{background:#e9edf2}
+QLabel{background:transparent;color:#202630}
+QLabel#MutedText{background:transparent;color:#687384}
 QFrame#Panel,QGroupBox,QFrame#AudioChannel{background:#fff;border:1px solid #d3dae3;border-radius:9px}
-QLabel#MutedText{color:#687384}
 QPushButton{background:#e5eaf0;border:1px solid #cbd3dd;border-radius:6px;padding:7px 10px}
 QPushButton:hover{background:#d8e0e9}
 QPushButton:checked{background:#c8def4}
