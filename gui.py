@@ -390,16 +390,18 @@ class PreviewWindow(QMainWindow):
         if item is None:
             return
         kind, source = item.data(Qt.ItemDataRole.UserRole)
+        selected = self.source_list.currentItem() is item
         if kind == "screen":
             self._stop_capture()
         else:
             self.camera_keys.discard(device_key(source))
-            if self.camera is not None:
+            if selected:
                 self.stop_camera()
         row = self.source_list.row(item)
         self.source_list.takeItem(row)
         if self.source_list.count():
-            self.source_list.setCurrentRow(min(row, self.source_list.count() - 1))
+            if selected:
+                self.source_list.setCurrentRow(min(row, self.source_list.count() - 1))
         else:
             self._add_screen()
 
