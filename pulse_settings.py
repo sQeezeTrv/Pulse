@@ -8,29 +8,26 @@ from PySide6.QtCore import QStandardPaths
 class PulseSettings:
     preview_fps: int = 60
     smooth_scaling: bool = False
+    show_stats: bool = True
     theme: str = "dark"
     meter_refresh_ms: int = 50
-    recording_directory: str = str(Path.home() / "Videos" / "Pulse")
-    container: str = "mkv"
-    encoder: str = "auto"
     audio_sources: list[str] = field(default_factory=list)
 
     @staticmethod
     def config_path() -> Path:
-        return Path(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.AppConfigLocation
-        )) / "settings.json"
+        base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation)
+        return Path(base) / "settings.json"
 
     @classmethod
     def load(cls) -> "PulseSettings":
         try:
             data = json.loads(cls.config_path().read_text(encoding="utf-8"))
             allowed = cls.__dataclass_fields__.keys()
-            return cls(**{k: v for k, v in data.items() if k in allowed})
-        except (OSError, ValueError, TypeError):
+            return cls(**{key:value for key,value in data.items() if key in allowed})
+        except (OSError,ValueError,TypeError):
             return cls()
 
     def save(self) -> None:
         path = self.config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(json.dumps(asdict(self),ensure_ascii=False,indent=2),encoding="utf-8")
