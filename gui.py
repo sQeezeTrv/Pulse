@@ -2,13 +2,13 @@ from __future__ import annotations
 import sys, time
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtMultimedia import QCamera, QMediaCaptureSession, QMediaDevices
+from PySide6.QtMultimedia import QCamera, QMediaCaptureSession, QMediaDevices, QWindowCapture
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox,
-    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-    QPushButton, QProgressBar, QScrollArea, QSlider, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame,
+    QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow,
+    QMenu, QMessageBox, QPushButton, QProgressBar, QScrollArea, QSlider,
+    QSplitter, QVBoxLayout, QWidget,
 )
 from pulse_audio import AudioChannel, device_key
 from pulse_settings import PulseSettings
@@ -16,11 +16,11 @@ from pulse_settings import PulseSettings
 try:
     from pulse_core import CaptureSession
 except ImportError as exc:
-    raise SystemExit("Pulse Rust core is not built. Run: maturin develop --release") from exc
+    raise SystemExit("Ядро Rust не собрано. Выполните: maturin develop --release") from exc
 
 DARK = """
 QWidget{background:#171a20;color:#e7eaf0;font-size:13px}
-QMainWindow{background:#12151a}
+QMainWindow,QDialog{background:#12151a}
 QFrame#Panel,QGroupBox,QFrame#AudioChannel{background:#20252d;border:1px solid #303844;border-radius:9px}
 QLabel#MutedText{color:#929ba8}
 QPushButton{background:#2b323d;border:1px solid #3a4553;border-radius:6px;padding:7px 10px}
@@ -33,10 +33,12 @@ QProgressBar{padding:0}
 QProgressBar::chunk{background:#48b88a;border-radius:4px}
 QGroupBox{margin-top:10px;padding:12px;font-weight:600}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
+QSlider::groove:horizontal{height:5px;background:#3a4553;border-radius:2px}
+QSlider::handle:horizontal{background:#70a9dc;width:13px;margin:-5px 0;border-radius:6px}
 """
 LIGHT = """
 QWidget{background:#f2f4f7;color:#202630;font-size:13px}
-QMainWindow{background:#e9edf2}
+QMainWindow,QDialog{background:#e9edf2}
 QFrame#Panel,QGroupBox,QFrame#AudioChannel{background:#fff;border:1px solid #d3dae3;border-radius:9px}
 QLabel#MutedText{color:#687384}
 QPushButton{background:#e5eaf0;border:1px solid #cbd3dd;border-radius:6px;padding:7px 10px}
@@ -49,87 +51,143 @@ QProgressBar{padding:0}
 QProgressBar::chunk{background:#29966b;border-radius:4px}
 QGroupBox{margin-top:10px;padding:12px;font-weight:600}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
+QSlider::groove:horizontal{height:5px;background:#cbd3dd;border-radius:2px}
+QSlider::handle:horizontal{background:#477eae;width:13px;margin:-5px 0;border-radius:6px}
 """
+
+class SettingsDialog(QDialog):
+    def __init__(self, settings, refresh_rate, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Настройки Pulse")
+        self.setMinimumWidth(440)
+        layout = QVBoxLayout(self)
+
+        video = QGroupBox("Предпросмотр")
+        vf = QFormLayout(video)
+        self.fps = QComboBox()
+        values = sorted({15,24,30,45,50,60,75,90,120,144,165,180,200,240})
+        values = [v for v in values if v <= max(15, refresh_rate)]
+        if refresh_rate not in values:
+            values.append(refresh_rate)
+        for value in sorted(set(values)):
+            self.fps.addItem(f"{value} FPS", value)
+        idx = self.fps.findData(settings.preview_fps)
+        self.fps.setCurrentIndex(idx if idx >= 0 else self.fps.count()-1)
+        vf.addRow("Частота предпросмотра", self.fps)
+
+        self.scaling = QComboBox()
+        self.scaling.addItem("Быстрое", False)
+        self.scaling.addItem("Плавное", True)
+        self.scaling.setCurrentIndex(1 if settings.smooth_scaling else 0)
+        vf.addRow("Масштабирование", self.scaling)
+        self.show_stats = QComboBox()
+        self.show_stats.addItem("Показывать", True)
+        self.show_stats.addItem("Скрыть", False)
+        self.show_stats.setCurrentIndex(0 if settings.show_stats else 1)
+        vf.addRow("Статистика захвата", self.show_stats)
+        layout.addWidget(video)
+
+        audio = QGroupBox("Аудио")
+        af = QFormLayout(audio)
+        self.meter = QComboBox()
+        for ms in (25,50,100,200):
+            self.meter.addItem(f"{ms} мс", ms)
+        idx = self.meter.findData(settings.meter_refresh_ms)
+        self.meter.setCurrentIndex(idx if idx >= 0 else 1)
+        af.addRow("Обновление индикаторов", self.meter)
+        layout.addWidget(audio)
+
+        appearance = QGroupBox("Оформление")
+        appf = QFormLayout(appearance)
+        self.theme = QComboBox()
+        self.theme.addItem("Тёмная", "dark")
+        self.theme.addItem("Светлая", "light")
+        self.theme.setCurrentIndex(0 if settings.theme == "dark" else 1)
+        appf.addRow("Тема", self.theme)
+        layout.addWidget(appearance)
+
+        note = QLabel("Частота ограничивает обновление интерфейса. Фактическая частота захвата зависит от дисплея и драйвера.")
+        note.setWordWrap(True)
+        note.setObjectName("MutedText")
+        layout.addWidget(note)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def apply_to(self, settings):
+        settings.preview_fps = int(self.fps.currentData())
+        settings.smooth_scaling = bool(self.scaling.currentData())
+        settings.show_stats = bool(self.show_stats.currentData())
+        settings.meter_refresh_ms = int(self.meter.currentData())
+        settings.theme = str(self.theme.currentData())
+
 
 class PreviewWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.settings = PulseSettings.load()
         self.setWindowTitle("Pulse Studio")
-        self.resize(1480, 900)
-        self.setMinimumSize(1050, 650)
+        self.resize(1500, 900)
+        self.setMinimumSize(900, 600)
         self.capture = None
         self.camera = None
         self.camera_session = QMediaCaptureSession(self)
+        self.window_capture = None
+        self.window_session = None
         self.audio_channels = []
         self.camera_keys = set()
         self.last_timestamp = None
-        self.capture_fps = 0.0
+        self.capture_fps = self.preview_fps = 0.0
         self.last_age_ms = 0.0
         self.last_received = time.monotonic()
         self.displayed = 0
         self.fps_window = time.monotonic()
-        self.preview_fps = 0.0
         self.dimensions = None
-        self._build_shell()
-        self._build_studio()
-        self._build_settings()
+        self.active_kind = None
+
+        self._build_ui()
         self.apply_theme()
         self.capture_timer = QTimer(self)
         self.capture_timer.timeout.connect(self.update_preview)
         self.capture_timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.capture_timer.setInterval(round(1000 / self.settings.preview_fps))
+        self.capture_timer.setInterval(max(1, round(1000 / self.settings.preview_fps)))
         self._add_screen()
         self._restore_audio()
-        self._start_capture()
         self.capture_timer.start()
 
-    def _build_shell(self):
+    def _build_ui(self):
         root = QWidget()
-        box = QVBoxLayout(root)
-        box.setContentsMargins(14, 12, 14, 12)
-        top = QHBoxLayout()
+        main = QVBoxLayout(root)
+        main.setContentsMargins(14,12,14,12)
+        main.setSpacing(10)
+        header = QHBoxLayout()
         brand = QLabel("PULSE")
-        brand.setStyleSheet("font-size:20px;font-weight:800;letter-spacing:2px")
-        self.studio_btn = QPushButton("Studio")
-        self.settings_btn = QPushButton("Settings")
-        for b in (self.studio_btn, self.settings_btn):
-            b.setCheckable(True)
-        self.studio_btn.setChecked(True)
-        self.studio_btn.clicked.connect(lambda: self.show_page(0))
-        self.settings_btn.clicked.connect(lambda: self.show_page(1))
-        top.addWidget(brand)
-        top.addWidget(QLabel("STUDIO"))
-        top.addSpacing(18)
-        top.addWidget(self.studio_btn)
-        top.addWidget(self.settings_btn)
-        top.addStretch(1)
-        state = QLabel("●  IDLE")
-        state.setObjectName("MutedText")
-        top.addWidget(state)
-        box.addLayout(top)
-        self.pages = QStackedWidget()
-        box.addWidget(self.pages, 1)
-        self.setCentralWidget(root)
+        brand.setStyleSheet("font-size:22px;font-weight:800;letter-spacing:2px")
+        subtitle = QLabel("СТУДИЯ ЗАХВАТА")
+        subtitle.setObjectName("MutedText")
+        header.addWidget(brand)
+        header.addWidget(subtitle)
+        header.addStretch(1)
+        self.status = QLabel("● ГОТОВО")
+        self.status.setObjectName("MutedText")
+        header.addWidget(self.status)
+        main.addLayout(header)
 
-    def _build_studio(self):
-        page = QWidget()
-        row = QHBoxLayout(page)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(12)
-
-        source_panel = QFrame()
-        source_panel.setObjectName("Panel")
-        source_panel.setFixedWidth(245)
-        sl = QVBoxLayout(source_panel)
-        sl.addWidget(QLabel("VIDEO SOURCES"))
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        sources = QFrame()
+        sources.setObjectName("Panel")
+        sources.setMinimumWidth(170)
+        sl = QVBoxLayout(sources)
+        sl.addWidget(QLabel("ИСТОЧНИКИ"))
         self.source_list = QListWidget()
         self.source_list.currentItemChanged.connect(self.select_source)
-        sl.addWidget(self.source_list, 1)
-        add_video = QPushButton("+ Add video source")
+        sl.addWidget(self.source_list,1)
+        add_video = QPushButton("+ Добавить источник")
         add_video.clicked.connect(self.video_menu)
         sl.addWidget(add_video)
-        remove_video = QPushButton("Remove selected")
+        remove_video = QPushButton("Удалить выбранный")
         remove_video.clicked.connect(self.remove_video_source)
         sl.addWidget(remove_video)
 
@@ -137,32 +195,32 @@ class PreviewWindow(QMainWindow):
         preview_panel.setObjectName("Panel")
         pl = QVBoxLayout(preview_panel)
         ph = QHBoxLayout()
-        ph.addWidget(QLabel("PREVIEW"))
+        ph.addWidget(QLabel("ПРЕДПРОСМОТР"))
         ph.addStretch(1)
-        self.resolution = QLabel("Waiting for video")
+        self.resolution = QLabel("Ожидание видео")
         self.resolution.setObjectName("MutedText")
         ph.addWidget(self.resolution)
         pl.addLayout(ph)
-        self.preview_stack = QStackedWidget()
-        self.preview = QLabel("Starting desktop capture…")
+        self.preview_layout = QVBoxLayout()
+        self.preview_layout.setContentsMargins(0,0,0,0)
+        self.preview = QLabel("Запуск захвата экрана…")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(400, 260)
-        self.preview.setStyleSheet("background:#090b0e;color:#aab2bd;border-radius:6px")
+        self.preview.setMinimumSize(240,160)
+        self.preview.setStyleSheet("background:transparent;border:0;color:#929ba8")
         self.camera_preview = QVideoWidget()
-        self.camera_preview.setMinimumSize(400, 260)
-        self.preview_stack.addWidget(self.preview)
-        self.preview_stack.addWidget(self.camera_preview)
-        pl.addWidget(self.preview_stack, 1)
-        self.preview_status = QLabel("Desktop capture is initializing")
+        self.window_preview = QVideoWidget()
+        self.preview_layout.addWidget(self.preview)
+        pl.addLayout(self.preview_layout,1)
+        self.preview_status = QLabel("Захват основного экрана")
         self.preview_status.setObjectName("MutedText")
         pl.addWidget(self.preview_status)
 
         mixer = QFrame()
         mixer.setObjectName("Panel")
-        mixer.setFixedWidth(315)
+        mixer.setMinimumWidth(190)
         ml = QVBoxLayout(mixer)
         mh = QHBoxLayout()
-        mh.addWidget(QLabel("AUDIO MIXER"))
+        mh.addWidget(QLabel("АУДИОМИКШЕР"))
         mh.addStretch(1)
         add_audio = QPushButton("+")
         add_audio.setFixedWidth(34)
@@ -176,113 +234,81 @@ class PreviewWindow(QMainWindow):
         self.channels_layout = QVBoxLayout(self.mixer_body)
         self.channels_layout.addStretch(1)
         scroll.setWidget(self.mixer_body)
-        ml.addWidget(scroll, 1)
-        note = QLabel("Input monitoring only. Master bus and output routing are next stage.")
+        ml.addWidget(scroll,1)
+        note = QLabel("Системные аудиовходы. Сведение и захват звука отдельных приложений — следующий этап.")
         note.setObjectName("MutedText")
         note.setWordWrap(True)
         ml.addWidget(note)
-        row.addWidget(source_panel)
-        row.addWidget(preview_panel, 1)
-        row.addWidget(mixer)
-        self.pages.addWidget(page)
 
-    def _build_settings(self):
-        page = QWidget()
-        outer = QVBoxLayout(page)
-        outer.addWidget(QLabel("SETTINGS"))
-        video = QGroupBox("Video")
-        vf = QFormLayout(video)
-        self.fps = QComboBox()
-        for n in (15, 24, 30, 45, 60):
-            self.fps.addItem(f"{n} FPS", n)
-        self.fps.setCurrentIndex(max(0, self.fps.findData(self.settings.preview_fps)))
-        self.scaling = QComboBox()
-        self.scaling.addItem("Fast", False)
-        self.scaling.addItem("Smooth", True)
-        self.scaling.setCurrentIndex(int(self.settings.smooth_scaling))
-        vf.addRow("Preview limit", self.fps)
-        vf.addRow("Scaling", self.scaling)
+        self.splitter.addWidget(sources)
+        self.splitter.addWidget(preview_panel)
+        self.splitter.addWidget(mixer)
+        self.splitter.setSizes([230,850,300])
+        main.addWidget(self.splitter,1)
 
-        audio = QGroupBox("Audio")
-        af = QFormLayout(audio)
-        self.meter = QComboBox()
-        for n in (25, 50, 100, 200):
-            self.meter.addItem(f"{n} ms", n)
-        self.meter.setCurrentIndex(max(0, self.meter.findData(self.settings.meter_refresh_ms)))
-        af.addRow("Meter refresh", self.meter)
-        af.addRow(QLabel("Each input uses its preferred supported audio format."))
+        footer = QHBoxLayout()
+        hint = QLabel("Перетаскивайте границы панелей, чтобы менять их размер.")
+        hint.setObjectName("MutedText")
+        footer.addWidget(hint)
+        footer.addStretch(1)
+        settings_btn = QPushButton("⚙  Настройки")
+        settings_btn.clicked.connect(self.open_settings)
+        footer.addWidget(settings_btn)
+        main.addLayout(footer)
+        self.setCentralWidget(root)
 
-        output = QGroupBox("Output preferences")
-        of = QFormLayout(output)
-        self.directory = QLabel(self.settings.recording_directory)
-        self.directory.setWordWrap(True)
-        browse = QPushButton("Browse…")
-        browse.clicked.connect(self.choose_directory)
-        directory_row = QHBoxLayout()
-        directory_row.addWidget(self.directory, 1)
-        directory_row.addWidget(browse)
-        wrap = QWidget()
-        wrap.setLayout(directory_row)
-        of.addRow("Recording folder", wrap)
-        self.container = QComboBox()
-        self.container.addItems(["mkv", "mp4", "mov"])
-        self.container.setCurrentText(self.settings.container)
-        self.encoder = QComboBox()
-        self.encoder.addItem("Automatic", "auto")
-        self.encoder.addItem("CPU", "cpu")
-        self.encoder.addItem("GPU", "gpu")
-        self.encoder.setCurrentIndex(max(0, self.encoder.findData(self.settings.encoder)))
-        of.addRow("Container", self.container)
-        of.addRow("Encoder preference", self.encoder)
-        output_note = QLabel("These output preferences are saved, but recording/streaming is not implemented yet.")
-        output_note.setObjectName("MutedText")
-        output_note.setWordWrap(True)
-        of.addRow(output_note)
+    def refresh_rate(self):
+        screen = self.screen() or QApplication.primaryScreen()
+        try:
+            return max(15, round(screen.refreshRate()))
+        except Exception:
+            return 60
 
-        appearance = QGroupBox("Appearance")
-        appf = QFormLayout(appearance)
-        self.theme = QComboBox()
-        self.theme.addItem("Dark", "dark")
-        self.theme.addItem("Light", "light")
-        self.theme.setCurrentIndex(0 if self.settings.theme == "dark" else 1)
-        appf.addRow("Theme", self.theme)
-
-        for group in (video, audio, output, appearance):
-            outer.addWidget(group)
-        outer.addStretch(1)
-        save = QPushButton("Save settings")
-        save.clicked.connect(self.save_settings)
-        outer.addWidget(save, alignment=Qt.AlignmentFlag.AlignRight)
-        self.pages.addWidget(page)
-
-    def show_page(self, index):
-        self.pages.setCurrentIndex(index)
-        self.studio_btn.setChecked(index == 0)
-        self.settings_btn.setChecked(index == 1)
+    def open_settings(self):
+        dialog = SettingsDialog(self.settings, self.refresh_rate(), self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            dialog.apply_to(self.settings)
+            self.settings.save()
+            self.capture_timer.setInterval(max(1, round(1000 / self.settings.preview_fps)))
+            for channel in self.audio_channels:
+                channel.set_refresh_interval(self.settings.meter_refresh_ms)
+            self.apply_theme()
+            self.preview_status.setText("Настройки сохранены")
 
     def _add_screen(self):
-        item = QListWidgetItem("▣  Display capture · Primary")
-        item.setData(Qt.ItemDataRole.UserRole, ("screen", "primary"))
+        if any(self.source_list.item(i).data(Qt.ItemDataRole.UserRole)[0] == "screen" for i in range(self.source_list.count())):
+            return
+        item = QListWidgetItem("▣  Экран · основной")
+        item.setData(Qt.ItemDataRole.UserRole, ("screen", None))
         self.source_list.addItem(item)
         self.source_list.setCurrentItem(item)
 
     def video_menu(self):
         menu = QMenu(self)
-        screen = menu.addAction("Display capture · Primary")
-        screen.setEnabled(not any(
-            self.source_list.item(i).data(Qt.ItemDataRole.UserRole)[0] == "screen"
-            for i in range(self.source_list.count())
-        ))
+        screen = menu.addAction("Экран · основной")
+        screen.setEnabled(not any(self.source_list.item(i).data(Qt.ItemDataRole.UserRole)[0] == "screen" for i in range(self.source_list.count())))
         screen.triggered.connect(self._add_screen)
-        cameras = menu.addMenu("Camera")
+        cameras = menu.addMenu("Веб-камера")
         devices = QMediaDevices.videoInputs()
         if not devices:
-            empty = cameras.addAction("No cameras detected")
+            empty = cameras.addAction("Камеры не найдены")
             empty.setEnabled(False)
         for device in devices:
             action = cameras.addAction(device.description())
-            action.triggered.connect(lambda checked=False, d=device: self.add_camera(d))
-        menu.exec(self.sender().mapToGlobal(self.sender().rect().bottomLeft()))
+            action.triggered.connect(lambda checked=False,d=device: self.add_camera(d))
+        windows_menu = menu.addMenu("Окно приложения")
+        try:
+            windows = QWindowCapture.capturableWindows()
+        except Exception:
+            windows = []
+        if not windows:
+            empty = windows_menu.addAction("Окна недоступны в этой среде")
+            empty.setEnabled(False)
+        for window in windows:
+            action = windows_menu.addAction(window.description() or "Окно без названия")
+            action.triggered.connect(lambda checked=False,w=window: self.add_window(w))
+        sender = self.sender()
+        menu.exec(sender.mapToGlobal(sender.rect().bottomLeft()))
 
     def add_camera(self, device):
         key = device_key(device)
@@ -290,39 +316,57 @@ class PreviewWindow(QMainWindow):
             return
         self.camera_keys.add(key)
         item = QListWidgetItem("◉  " + device.description())
-        item.setData(Qt.ItemDataRole.UserRole, ("camera", device))
+        item.setData(Qt.ItemDataRole.UserRole, ("camera",device))
         self.source_list.addItem(item)
         self.source_list.setCurrentItem(item)
+
+    def add_window(self, window):
+        item = QListWidgetItem("▢  " + (window.description() or "Окно без названия"))
+        item.setData(Qt.ItemDataRole.UserRole, ("window",window))
+        self.source_list.addItem(item)
+        self.source_list.setCurrentItem(item)
+
+    def _show_video_widget(self, widget):
+        while self.preview_layout.count():
+            item = self.preview_layout.takeAt(0)
+            old = item.widget()
+            if old is not None:
+                old.setParent(None)
+        self.preview_layout.addWidget(widget)
 
     def select_source(self, current, previous):
         if current is None:
             return
         kind, source = current.data(Qt.ItemDataRole.UserRole)
+        self.active_kind = kind
         if kind == "screen":
             self.stop_camera()
-            if self.capture is None:
-                self._start_capture()
-            self.preview_stack.setCurrentWidget(self.preview)
-            self.preview_status.setText("Capturing primary display")
-        else:
+            self.stop_window()
+            self._start_capture()
+            self._show_video_widget(self.preview)
+            self.preview_status.setText("Захват основного экрана")
+        elif kind == "camera":
             self._stop_capture()
+            self.stop_window()
             self.start_camera(source)
+        elif kind == "window":
+            self._stop_capture()
+            self.stop_camera()
+            self.start_window(source)
 
     def start_camera(self, device):
         self.stop_camera()
         try:
-            self.camera = QCamera(device, self)
+            self.camera = QCamera(device,self)
             self.camera_session.setCamera(self.camera)
             self.camera_session.setVideoOutput(self.camera_preview)
-            self.camera.errorOccurred.connect(
-                lambda error, message: self.preview_status.setText("Camera error: " + message)
-            )
+            self.camera.errorOccurred.connect(lambda error,message: self.preview_status.setText("Ошибка камеры: "+message))
             self.camera.start()
-            self.preview_stack.setCurrentWidget(self.camera_preview)
-            self.preview_status.setText("Camera: " + device.description())
-            self.resolution.setText("Camera preview")
+            self._show_video_widget(self.camera_preview)
+            self.preview_status.setText("Камера: "+device.description())
+            self.resolution.setText("Предпросмотр камеры")
         except Exception as exc:
-            self.preview_status.setText(f"Cannot start camera: {exc}")
+            self.preview_status.setText(f"Не удалось запустить камеру: {exc}")
 
     def stop_camera(self):
         if self.camera is not None:
@@ -330,27 +374,54 @@ class PreviewWindow(QMainWindow):
             self.camera_session.setCamera(None)
             self.camera = None
 
+    def start_window(self, window):
+        self.stop_window()
+        try:
+            self.window_session = QMediaCaptureSession(self)
+            self.window_capture = QWindowCapture(self)
+            self.window_capture.setWindow(window)
+            self.window_session.setWindowCapture(self.window_capture)
+            self.window_session.setVideoOutput(self.window_preview)
+            self.window_capture.errorOccurred.connect(lambda error,message: self.preview_status.setText("Ошибка захвата окна: "+message))
+            self.window_capture.start()
+            self._show_video_widget(self.window_preview)
+            self.preview_status.setText("Окно: "+(window.description() or "без названия"))
+            self.resolution.setText("Захват окна")
+        except Exception as exc:
+            self.stop_window()
+            self.preview_status.setText("Захват окон недоступен: "+str(exc)+". На Wayland поддержка зависит от Qt/FFmpeg и композитора.")
+
+    def stop_window(self):
+        if self.window_capture is not None:
+            try:
+                self.window_capture.stop()
+            except Exception:
+                pass
+        self.window_capture = None
+        self.window_session = None
+
     def audio_menu(self):
         menu = QMenu(self)
         existing = {channel.key for channel in self.audio_channels}
         devices = [d for d in QMediaDevices.audioInputs() if device_key(d) not in existing]
         if not devices:
-            empty = menu.addAction("No additional audio inputs")
+            empty = menu.addAction("Нет дополнительных аудиовходов")
             empty.setEnabled(False)
         for device in devices:
             action = menu.addAction(device.description())
-            action.triggered.connect(lambda checked=False, d=device: self.add_audio(d))
-        menu.exec(self.sender().mapToGlobal(self.sender().rect().bottomLeft()))
+            action.triggered.connect(lambda checked=False,d=device: self.add_audio(d))
+        sender = self.sender()
+        menu.exec(sender.mapToGlobal(sender.rect().bottomLeft()))
 
     def add_audio(self, device):
         key = device_key(device)
-        if any(c.key == key for c in self.audio_channels):
+        if any(channel.key == key for channel in self.audio_channels):
             return
-        channel = AudioChannel(device, self.settings.meter_refresh_ms, self)
+        channel = AudioChannel(device,self.settings.meter_refresh_ms,self)
         channel.remove_requested.connect(self.remove_audio)
         self.audio_channels.append(channel)
-        self.channels_layout.insertWidget(self.channels_layout.count() - 1, channel)
-        self.settings.audio_sources = [c.key for c in self.audio_channels]
+        self.channels_layout.insertWidget(self.channels_layout.count()-1,channel)
+        self.settings.audio_sources = [item.key for item in self.audio_channels]
         self.settings.save()
 
     def remove_audio(self, channel):
@@ -358,7 +429,7 @@ class PreviewWindow(QMainWindow):
             self.audio_channels.remove(channel)
             channel.close()
             channel.deleteLater()
-            self.settings.audio_sources = [c.key for c in self.audio_channels]
+            self.settings.audio_sources = [item.key for item in self.audio_channels]
             self.settings.save()
 
     def _restore_audio(self):
@@ -380,8 +451,9 @@ class PreviewWindow(QMainWindow):
             return
         try:
             self.capture = CaptureSession()
+            self._show_video_widget(self.preview)
         except Exception as exc:
-            self.preview.setText("Screen capture could not be started")
+            self.preview.setText("Не удалось запустить захват экрана")
             self.preview_status.setText(str(exc))
             self.capture = None
 
@@ -390,96 +462,77 @@ class PreviewWindow(QMainWindow):
         if item is None:
             return
         kind, source = item.data(Qt.ItemDataRole.UserRole)
-        selected = self.source_list.currentItem() is item
         if kind == "screen":
             self._stop_capture()
-        else:
+        elif kind == "camera":
             self.camera_keys.discard(device_key(source))
-            if selected:
-                self.stop_camera()
+            self.stop_camera()
+        elif kind == "window":
+            self.stop_window()
         row = self.source_list.row(item)
         self.source_list.takeItem(row)
         if self.source_list.count():
-            if selected:
-                self.source_list.setCurrentRow(min(row, self.source_list.count() - 1))
+            self.source_list.setCurrentRow(min(row,self.source_list.count()-1))
         else:
             self._add_screen()
 
     def update_preview(self):
-        if self.capture is None or self.preview_stack.currentWidget() is not self.preview:
+        if self.capture is None or self.active_kind not in (None,"screen"):
             return
         try:
             frame = self.capture.next_frame()
         except Exception as exc:
             self.capture_timer.stop()
-            self.preview_status.setText(f"Capture stopped: {exc}")
+            self.preview_status.setText(f"Захват остановлен: {exc}")
             return
         now = time.monotonic()
         if frame is not None:
             if len(frame) == 3:
-                width, height, pixels = frame
-                timestamp, age = now, 0.0
+                width,height,pixels = frame
+                timestamp,age = now,0.0
             else:
-                width, height, pixels, timestamp, age = frame
+                width,height,pixels,timestamp,age = frame
             if self.last_timestamp is not None and timestamp > self.last_timestamp:
-                instant = 1.0 / (timestamp - self.last_timestamp)
-                self.capture_fps = instant if not self.capture_fps else self.capture_fps * .75 + instant * .25
+                instant = 1.0/(timestamp-self.last_timestamp)
+                self.capture_fps = instant if not self.capture_fps else self.capture_fps*.75+instant*.25
             self.last_timestamp = timestamp
-            self.last_age_ms = age * 1000
+            self.last_age_ms = age*1000
             self.last_received = now
-            image = QImage(pixels, width, height, width * 4, QImage.Format.Format_RGBA8888)
+            image = QImage(pixels,width,height,width*4,QImage.Format.Format_RGBA8888)
             pixmap = QPixmap.fromImage(image)
             mode = Qt.TransformationMode.SmoothTransformation if self.settings.smooth_scaling else Qt.TransformationMode.FastTransformation
-            self.preview.setPixmap(pixmap.scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, mode))
-            self.dimensions = (width, height)
+            self.preview.setPixmap(pixmap.scaled(self.preview.size(),Qt.AspectRatioMode.KeepAspectRatio,mode))
+            self.dimensions = (width,height)
             self.displayed += 1
-        elapsed = now - self.fps_window
+        elapsed = now-self.fps_window
         if elapsed >= 1:
-            self.preview_fps = self.displayed / elapsed
+            self.preview_fps = self.displayed/elapsed
             self.displayed = 0
             self.fps_window = now
-        dims = f"{self.dimensions[0]} × {self.dimensions[1]}" if self.dimensions else "Waiting for first frame"
-        age_now = self.last_age_ms + (now - self.last_received) * 1000
-        self.resolution.setText(dims)
-        self.preview_status.setText(
-            f"Capture {self.capture_fps:.1f} FPS · Preview {self.preview_fps:.1f} FPS · Frame age {age_now:.0f} ms"
-        )
-
-    def choose_directory(self):
-        path = QFileDialog.getExistingDirectory(self, "Recording folder", self.settings.recording_directory)
-        if path:
-            self.directory.setText(path)
-
-    def save_settings(self):
-        self.settings.preview_fps = int(self.fps.currentData())
-        self.settings.smooth_scaling = bool(self.scaling.currentData())
-        self.settings.meter_refresh_ms = int(self.meter.currentData())
-        self.settings.theme = str(self.theme.currentData())
-        self.settings.recording_directory = self.directory.text()
-        self.settings.container = self.container.currentText()
-        self.settings.encoder = str(self.encoder.currentData())
-        self.settings.audio_sources = [c.key for c in self.audio_channels]
-        self.settings.save()
-        self.capture_timer.setInterval(round(1000 / self.settings.preview_fps))
-        for channel in self.audio_channels:
-            channel.set_refresh_interval(self.settings.meter_refresh_ms)
-        self.apply_theme()
-        self.preview_status.setText("Settings saved")
+        self.resolution.setText(f"{self.dimensions[0]} × {self.dimensions[1]}" if self.dimensions else "Ожидание первого кадра")
+        if self.settings.show_stats:
+            age_now = self.last_age_ms+(now-self.last_received)*1000
+            self.preview_status.setText(f"Захват: {self.capture_fps:.1f} FPS · Интерфейс: {self.preview_fps:.1f} FPS · Возраст кадра: {age_now:.0f} мс")
+        else:
+            self.preview_status.setText("Захват основного экрана")
 
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK if self.settings.theme == "dark" else LIGHT)
 
-    def closeEvent(self, event):
+    def closeEvent(self,event):
         self.capture_timer.stop()
         self.stop_camera()
+        self.stop_window()
         for channel in self.audio_channels:
             channel.close()
         self._stop_capture()
         event.accept()
 
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Pulse")
+    app.setOrganizationName("Pulse")
     window = PreviewWindow()
     window.show()
     return app.exec()
