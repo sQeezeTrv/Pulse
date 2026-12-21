@@ -1,15 +1,15 @@
+use std::time::Instant;
+
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use xcap::{FrameReceiver, Monitor, VideoRecorder};
 
 /// Owns a continuous capture session for the primary display.
-///
-/// The capture backend is kept in Rust. Python only receives completed RGBA
-/// frames and is responsible for presenting them in the GUI.
 #[pyclass(unsendable)]
 struct CaptureSession {
     recorder: VideoRecorder,
     frames: FrameReceiver,
+    started_at: Instant,
 }
 
 #[pymethods]
@@ -27,8 +27,7 @@ impl CaptureSession {
             .or_else(|| monitors.first().cloned())
             .ok_or_else(|| PyRuntimeError::new_err("No display was detected"))?;
 
-        // XCap 0.10.2 exposes the configurable recorder constructor only on
-        // macOS and Windows. Linux uses video_recorder() with backend defaults.
+        let started_at = Instant::now();
         let (recorder, frames) = monitor.video_recorder().map_err(|error| {
             PyRuntimeError::new_err(format!("Cannot create capture session: {error}"))
         })?;
@@ -37,26 +36,53 @@ impl CaptureSession {
             PyRuntimeError::new_err(format!("Cannot start desktop capture: {error}"))
         })?;
 
-        Ok(Self { recorder, frames })
+        Ok(Self {
+            recorder,
+            frames,
+            started_at,
+        })
     }
 
-    /// Return the newest available frame as (width, height, RGBA bytes).
-    /// Returns None when no new frame is ready yet.
-    fn next_frame(&self) -> PyResult<Option<(u32, u32, Vec<u8>)>> {
-        match self.frames.try_recv() {
-            Ok(frame) => {
-                if frame.raw.is_empty() {
+    /// Drain the receiver and return only the newest frame.
+    ///
+    /// The tuple is (width, height, RGBA bytes, capture timestamp seconds,
+    /// estimated frame age seconds). Draining prevents stale frames building
+    /// up when the GUI cannot keep pace with the capture source.
+    fn next_frame(&self) -> PyResult<Option<(u32, u32, Vec<u8>, f64, f64)>> {
+        let mut latest = None;
+
+        loop {
+            match self.frames.try_recv() {
+                Ok(frame) => latest = Some(frame),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     return Err(PyRuntimeError::new_err(
-                        "The capture backend returned a non-SDR frame, which this preview does not support yet",
+                        "The desktop capture stream disconnected",
                     ));
                 }
-                Ok(Some((frame.width, frame.height, frame.raw)))
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => Ok(None),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                Err(PyRuntimeError::new_err("The desktop capture stream disconnected"))
             }
         }
+
+        let Some(frame) = latest else {
+            return Ok(None);
+        };
+
+        if frame.raw.is_empty() {
+            return Err(PyRuntimeError::new_err(
+                "The capture backend returned a non-SDR frame, which this preview does not support yet",
+            ));
+        }
+
+        let timestamp = frame.timestamp.as_secs_f64();
+        let age = (self.started_at.elapsed().as_secs_f64() - timestamp).max(0.0);
+
+        Ok(Some((
+            frame.width,
+            frame.height,
+            frame.raw,
+            timestamp,
+            age,
+        )))
     }
 
     /// Stop the capture stream and release the backend resources.
