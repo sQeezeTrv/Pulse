@@ -1128,6 +1128,40 @@ pulse_engine_result_t pulse_engine_scene_add_scene(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_source_duplicate(
+    pulse_source_t *source, const char *new_name, pulse_source_t **out_source)
+{
+    obs_data_t *data;
+    obs_source_t *duplicate;
+    pulse_source_t *handle;
+    if (source == NULL || source->ptr == NULL || new_name == NULL ||
+        new_name[0] == '\0' || out_source == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_source = NULL;
+
+    data = obs_save_source(source->ptr);
+    if (data == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    obs_data_set_string(data, "name", new_name);
+    obs_data_unset_user_value(data, "uuid");
+    duplicate = obs_load_source(data);
+    obs_data_release(data);
+    if (duplicate == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_source_release(duplicate);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = source->owner;
+    handle->ptr = duplicate;
+    handle->next = source->owner->sources;
+    source->owner->sources = handle;
+    *out_source = handle;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_load_json(
     pulse_engine_t *engine, const char *source_json, pulse_source_t **out_source)
 {
