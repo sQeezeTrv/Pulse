@@ -3,7 +3,7 @@
 #include <obs.h>
 #include <obs-audio-controls.h>
 #include <obs-properties.h>
-#include <util/matrix4.h>
+#include <graphics/matrix4.h>
 #include <media-io/audio-io.h>
 #include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
