@@ -3,6 +3,7 @@
 #include <obs.h>
 #include <obs-audio-controls.h>
 #include <obs-properties.h>
+#include <util/matrix4.h>
 #include <media-io/audio-io.h>
 #include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
@@ -2180,6 +2181,31 @@ pulse_engine_result_t pulse_engine_scene_set_item_order(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_scene_get_item_box(
+    const pulse_scene_t *scene, int64_t item_id, double corners_xy[8])
+{
+    obs_sceneitem_t *item;
+    float matrix[16];
+    uint32_t index;
+    const float points[8] = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+
+    if (scene == NULL || scene->ptr == NULL || corners_xy == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_sceneitem_get_box_transform(item, (struct matrix4 *)matrix);
+    for (index = 0; index < 4; ++index) {
+        const float u = points[index * 2];
+        const float v = points[index * 2 + 1];
+        corners_xy[index * 2] =
+            (double)(matrix[0] * u + matrix[4] * v + matrix[12]);
+        corners_xy[index * 2 + 1] =
+            (double)(matrix[1] * u + matrix[5] * v + matrix[13]);
+    }
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_get_item_transform(
     const pulse_scene_t *scene, int64_t item_id, pulse_engine_transform_t *transform)
 {
@@ -2208,6 +2234,7 @@ pulse_engine_result_t pulse_engine_scene_get_item_transform(
     transform->alignment = obs_sceneitem_get_alignment(item);
     transform->bounds_type = (int32_t)obs_sceneitem_get_bounds_type(item);
     transform->bounds_alignment = obs_sceneitem_get_bounds_alignment(item);
+    transform->bounds_crop = obs_sceneitem_get_bounds_crop(item) ? 1 : 0;
     transform->bounds_width = bounds.x;
     transform->bounds_height = bounds.y;
     transform->crop_left = crop.left;
@@ -2250,6 +2277,7 @@ pulse_engine_result_t pulse_engine_scene_set_item_transform(
     obs_sceneitem_set_alignment(item, transform->alignment);
     obs_sceneitem_set_bounds_type(item, (enum obs_bounds_type)transform->bounds_type);
     obs_sceneitem_set_bounds_alignment(item, transform->bounds_alignment);
+    obs_sceneitem_set_bounds_crop(item, transform->bounds_crop != 0);
     obs_sceneitem_set_bounds(item, &bounds);
     obs_sceneitem_set_crop(item, &crop);
     return PULSE_ENGINE_OK;
