@@ -2814,6 +2814,19 @@ pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
         return PULSE_ENGINE_OK;
     }
 
+    /*
+     * Detach raw video callbacks before releasing the engine or shutting
+     * libobs down. libobs serializes callback execution and disconnection
+     * with the video input mutex, so a successful removal also waits for
+     * any in-flight callback to finish before its engine/param can go away.
+     */
+    if (engine->raw_video_callback_registered) {
+        pulse_engine_result_t callback_result =
+            pulse_engine_remove_raw_video_callback(engine);
+        if (callback_result != PULSE_ENGINE_OK)
+            return callback_result;
+    }
+
     release_all_objects(engine);
 
     if (engine->owns_obs_context && obs_initialized())
