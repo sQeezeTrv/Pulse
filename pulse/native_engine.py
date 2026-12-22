@@ -125,6 +125,10 @@ class NativeEncoder:
         if self._pointer:
             self._engine._lib.pulse_engine_encoder_release(self._pointer)
             self._pointer = None
+        try:
+            self._engine.encoders.remove(self)
+        except ValueError:
+            pass
 
 
 class NativeService:
@@ -136,6 +140,10 @@ class NativeService:
         if self._pointer:
             self._engine._lib.pulse_engine_service_release(self._pointer)
             self._pointer = None
+        try:
+            self._engine.services.remove(self)
+        except ValueError:
+            pass
 
 
 class NativeOutput:
@@ -240,6 +248,10 @@ class NativeOutput:
         if self._pointer:
             self._engine._lib.pulse_engine_output_release(self._pointer)
             self._pointer = None
+        try:
+            self._engine.outputs.remove(self)
+        except ValueError:
+            pass
 
 
 class NativeAudioMeter:
@@ -274,6 +286,10 @@ class NativeAudioMeter:
         if self._pointer:
             self._engine._lib.pulse_engine_audio_meter_release(self._pointer)
             self._pointer = None
+        try:
+            self._engine.meters.remove(self)
+        except ValueError:
+            pass
 
 
 class NativeAudioFader:
@@ -320,6 +336,10 @@ class NativeAudioFader:
         if self._pointer:
             self._engine._lib.pulse_engine_audio_fader_release(self._pointer)
             self._pointer = None
+        try:
+            self._engine.faders.remove(self)
+        except ValueError:
+            pass
 
 
 class NativeSource:
