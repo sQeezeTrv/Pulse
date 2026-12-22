@@ -26,7 +26,7 @@ class NativeTransform:
     pos: tuple[float, float] = (0.0, 0.0)
     scale: tuple[float, float] = (1.0, 1.0)
     rotation: float = 0.0
-    alignment: int = 0
+    alignment: int = int(Alignment.LEFT | Alignment.TOP)
     bounds_type: int = int(BoundsType.NONE)
     bounds_alignment: int = 0
     crop_to_bounds: bool = False
