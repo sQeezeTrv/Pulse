@@ -251,36 +251,6 @@ class AudioManager(AudioManagerBase):
     # Управление
     # ==================================================================
 
-    @staticmethod
-    def deflection(entry: AudioEntry) -> float:
-        return entry.fader.deflection if entry.fader is not None else 1.0
-
-    @staticmethod
-    def db(entry: AudioEntry) -> float:
-        return entry.fader.db if entry.fader is not None else 0.0
-
-    def set_deflection(self, entry: AudioEntry, value: float) -> None:
-        if entry.fader is not None:
-            entry.fader.deflection = max(0.0, min(1.0, value))
-            self.changed.emit()
-
-    def set_db(self, entry: AudioEntry, db: float) -> None:
-        if entry.fader is not None:
-            entry.fader.db = db
-            self.changed.emit()
-
-    def set_muted(self, entry: AudioEntry, muted: bool) -> None:
-        entry.source.muted = muted
-        self.changed.emit()
-
-    def set_monitoring(self, entry: AudioEntry, enabled: bool) -> None:
-        entry.source.monitoring_enabled = enabled
-        self.changed.emit()
-
-    def set_tracks(self, entry: AudioEntry, bitfield: int) -> None:
-        entry.source.audio_mixers = bitfield & ((1 << TRACK_COUNT) - 1)
-        self.changed.emit()
-
     # ==================================================================
 
     def shutdown(self) -> None:
