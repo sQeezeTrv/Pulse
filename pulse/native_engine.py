@@ -619,6 +619,10 @@ class NativeSource:
         if self._pointer:
             self._engine._check(self._engine._lib.pulse_engine_source_remove(self._pointer))
             self._pointer = None
+        try:
+            self._engine.sources.remove(self)
+        except ValueError:
+            pass
 
     def release(self) -> None:
         if self._pointer:
@@ -821,11 +825,19 @@ class NativeScene:
         if self._pointer:
             self._engine._check(self._engine._lib.pulse_engine_scene_remove(self._require()))
             self._pointer = None
+        try:
+            self._engine.scenes.remove(self)
+        except ValueError:
+            pass
 
     def release(self) -> None:
         if self._pointer:
             self._engine._lib.pulse_engine_scene_release(self._pointer)
             self._pointer = None
+        try:
+            self._engine.scenes.remove(self)
+        except ValueError:
+            pass
 
 
 _RawVideoCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
