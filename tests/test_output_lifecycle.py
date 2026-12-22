@@ -28,12 +28,17 @@ class FakeOutput(FakeResource):
         self.emit_stop_during_start = emit_stop_during_start
         self.last_error = ""
         self.force_stop_count = 0
+        self.stop_error = None
 
     def connect_signal(self, name, callback):
         self.callbacks[name] = callback
 
     def force_stop(self):
         self.force_stop_count += 1
+
+    def stop(self, wait=False):
+        if self.stop_error is not None:
+            raise self.stop_error
 
     def start(self):
         callback = self.callbacks.get("start")
@@ -108,3 +113,18 @@ def test_stop_timeout_force_stops_and_finishes_job():
     assert output.release_count == 1
     assert job.video_encoder.release_count == 1
     assert job.audio_encoder.release_count == 1
+
+
+def test_stop_exception_falls_back_to_force_stop():
+    manager = OutputManager(None)
+    output = FakeOutput()
+    output.stop_error = RuntimeError("simulated stop failure")
+    job = make_job(output)
+    manager._jobs["stream"] = job
+
+    manager.stop("stream")
+
+    assert manager.state("stream") == STATE_STOPPING
+    assert "simulated stop failure" in job.error
+    assert output.force_stop_count == 1
+    assert job.stop_requested_at > 0
