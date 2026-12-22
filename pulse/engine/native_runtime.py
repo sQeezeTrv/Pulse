@@ -6,10 +6,9 @@ the C ABI progressively replaces their pylibobs object operations.
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 
-from pulse.engine.runtime import ObsRuntime
+from pulse.engine.runtime import ObsRuntime, RuntimeStats
 from pulse.native_engine import NativeEngine
 
 log = logging.getLogger(__name__)
@@ -93,17 +92,23 @@ class NativeObsRuntime(ObsRuntime):
             raise RuntimeError("Нативный C Engine не запущен.")
         self.native.reset_audio(audio.sample_rate, audio.stereo)
 
-    def stats(self):
-        current = super().stats()
+    def stats(self) -> RuntimeStats:
+        preview = self.preview_stats()
         if self.native is None or not self.native.started:
-            return current
+            return RuntimeStats(
+                fps=0.0,
+                frame_time_ms=0.0,
+                lagged_frames=0,
+                total_frames=0,
+                **preview,
+            )
         native = self.native.runtime_stats()
-        return dataclasses.replace(
-            current,
+        return RuntimeStats(
             fps=float(native["fps"]),
             frame_time_ms=float(native["frame_time_ns"]) / 1_000_000,
             lagged_frames=int(native["lagged_frames"]),
             total_frames=int(native["total_frames"]),
+            **preview,
         )
 
     def shutdown(self) -> None:
