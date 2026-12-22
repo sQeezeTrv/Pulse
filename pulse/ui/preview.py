@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 from pylibobs import BoundsType
 
 from pulse.engine import geometry
-from pulse.engine.runtime import Frame
+from pulse.engine.runtime_base import Frame
 from pulse.engine.scenes import ItemRef, SceneCollection
 from pulse.ui import theme
 
