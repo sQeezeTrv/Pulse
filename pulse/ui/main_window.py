@@ -410,7 +410,7 @@ class MainWindow(QMainWindow):
             (f"GUI event loop {self._ui_lag_samples[-1]:.0f} мс / пик "
              f"{max(self._ui_lag_samples, default=0.0):.0f} мс"),
             (f"предпросмотр {stats.preview_fps:.1f} → {stats.preview_display_fps:.1f} FPS · "
-             f"{stats.preview_mb_s:.0f} МБ/с буферов" +
+             f"{stats.preview_mb_s:.0f} МБ/с буферов · drop {stats.preview_dropped}" +
              (f" · кадр {stats.preview_age_ms:.0f} мс назад"
               if stats.preview_age_ms is not None else " · нет кадров")),
         ]
