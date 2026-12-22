@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PULSE_ENGINE_ABI_VERSION 4u
+#define PULSE_ENGINE_ABI_VERSION 5u
 
 #if defined(_WIN32)
 #  if defined(PULSE_ENGINE_BUILD)
