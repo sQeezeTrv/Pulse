@@ -626,6 +626,7 @@ class NativeScene:
             name = ctypes.create_string_buffer(1024)
             source_type = ctypes.create_string_buffer(256)
             source_uuid = ctypes.create_string_buffer(128)
+            order_position = ctypes.c_int()
             visible = ctypes.c_int()
             locked = ctypes.c_int()
             self._engine._check(
@@ -633,7 +634,7 @@ class NativeScene:
                     self._require(), index, ctypes.byref(item_id),
                     name, len(name), source_type, len(source_type),
                     source_uuid, len(source_uuid),
-                    ctypes.byref(visible), ctypes.byref(locked),
+                    ctypes.byref(order_position), ctypes.byref(visible), ctypes.byref(locked),
                 )
             )
             result.append({
@@ -641,6 +642,7 @@ class NativeScene:
                 "name": name.value.decode("utf-8", errors="replace"),
                 "type_id": source_type.value.decode("utf-8", errors="replace"),
                 "uuid": source_uuid.value.decode("utf-8", errors="replace"),
+                "order_position": order_position.value,
                 "visible": bool(visible.value),
                 "locked": bool(locked.value),
             })
