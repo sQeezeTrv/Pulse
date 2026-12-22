@@ -174,3 +174,37 @@ def test_auto_encoder_fails_clearly_when_no_video_encoder_exists(monkeypatch):
 
     with pytest.raises(RuntimeError, match="не обнаружил доступных видеокодировщиков"):
         outputs.resolve_video_encoder("auto")
+
+
+
+def test_auto_encoder_falls_back_when_nvenc_initialization_fails(monkeypatch):
+    import pulse.engine.outputs as outputs
+    from pulse.config import EncoderConfig
+
+    attempts = []
+
+    class FakeVideoEncoder(FakeResource):
+        @staticmethod
+        def create(encoder_id, _name, _settings):
+            attempts.append(encoder_id)
+            if encoder_id == "obs_nvenc_h264_tex":
+                raise RuntimeError("NVENC initialization failed")
+            return FakeVideoEncoder()
+
+    class FakeAudioEncoder(FakeResource):
+        @staticmethod
+        def create(_encoder_id, _name, _settings, _track):
+            return FakeAudioEncoder()
+
+    monkeypatch.setattr(outputs, "list_encoders", lambda video: [
+        ("obs_nvenc_h264_tex", "NVIDIA NVENC"),
+        ("obs_x264", "x264"),
+    ])
+    monkeypatch.setattr(outputs, "VideoEncoder", FakeVideoEncoder)
+    monkeypatch.setattr(outputs, "AudioEncoder", FakeAudioEncoder)
+
+    video, audio = outputs.OutputManager._make_encoders(EncoderConfig(video_encoder="auto"), "test")
+
+    assert attempts == ["obs_nvenc_h264_tex", "obs_x264"]
+    assert isinstance(video, FakeVideoEncoder)
+    assert isinstance(audio, FakeAudioEncoder)
