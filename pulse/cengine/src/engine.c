@@ -2000,6 +2000,63 @@ pulse_engine_result_t pulse_engine_transition_set_program(pulse_source_t *transi
     return PULSE_ENGINE_OK;
 }
 
+typedef struct filter_lookup {
+    uint32_t target;
+    uint32_t index;
+    obs_source_t *found;
+} filter_lookup_t;
+
+static void find_filter_by_index(
+    obs_source_t *parent, obs_source_t *child, void *param)
+{
+    filter_lookup_t *lookup = param;
+    (void)parent;
+    if (lookup->index == lookup->target)
+        lookup->found = child;
+    ++lookup->index;
+}
+
+pulse_engine_result_t pulse_engine_source_filter_count(
+    const pulse_source_t *source, uint32_t *out_count)
+{
+    size_t count;
+    if (source == NULL || source->ptr == NULL || out_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    count = obs_source_filter_count(source->ptr);
+    if (count > UINT32_MAX)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    *out_count = (uint32_t)count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_filter_get(
+    pulse_source_t *source, uint32_t index, pulse_source_t **out_filter)
+{
+    filter_lookup_t lookup = {index, 0, NULL};
+    obs_source_t *filter_ref;
+    pulse_source_t *handle;
+    if (source == NULL || source->ptr == NULL || out_filter == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_filter = NULL;
+    obs_source_enum_filters(source->ptr, find_filter_by_index, &lookup);
+    if (lookup.found == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    filter_ref = obs_source_get_ref(lookup.found);
+    if (filter_ref == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_source_release(filter_ref);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = source->owner;
+    handle->ptr = filter_ref;
+    handle->next = source->owner->sources;
+    source->owner->sources = handle;
+    *out_filter = handle;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_add_filter(
     pulse_source_t *source, pulse_source_t *filter)
 {
