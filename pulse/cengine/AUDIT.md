@@ -207,11 +207,11 @@ UI сейчас тесно связан с Python-объектами managers и
 
 Нельзя просто полагаться на `obs_load_all_modules()`: pylibobs явно учитывает OBS 33, где старый автоматический сканер не выполняет прежнюю загрузку. Его реализация обнаруживает plugin binaries и вручную вызывает `obs_open_module()` + `obs_init_module()`, пропуская Qt frontend plugins, затем вызывает `obs_post_load_modules()`.
 
-Следующий C этап должен выбрать и реализовать совместимый способ discovery:
-- либо передавать список найденных plugin paths через ABI от host/launcher;
-- либо перенести discovery в C с учётом платформенных путей, исключений и фильтрации Qt frontend modules.
-
-Не следует добавлять один `obs_load_all_modules()` и считать этап завершённым.
+Для C Engine выбран ABI-контракт, при котором launcher передаёт найденные
+модули как `name`, `binary_path` и `data_path`. Загрузку выполняет C Engine
+через `obs_open_module()` / `obs_init_module()`, затем вызывает
+`obs_post_load_modules()`. Один `obs_load_all_modules()` не используется:
+в OBS 33 он больше не выполняет прежнее автоматическое сканирование.
 
 
 ### 9.4 Решение по загрузке модулей в C Engine
@@ -227,8 +227,17 @@ UI сейчас тесно связан с Python-объектами managers и
 - macOS использует bundle `.plugin` с исполняемым файлом внутри.
 
 Автоматическое сканирование одного каталога в C Engine было бы неверным
-обобщением. Следующий этап — перенести в launcher обнаружение этих layouts,
-включая bundled/system precedence и пути к data directories.
+обобщением. В `pulse/module_discovery.py` добавлен host-side discovery для
+Linux, Windows и macOS: он учитывает плоский Linux layout, per-module layout
+Windows и macOS `.plugin` bundles, формирует соответствующие data paths и
+исключает Qt frontend-only модули. Для Linux поиск ограничен prefix, из
+которого загружен выбранный libobs, чтобы случайно не смешивать плагины
+разных установок OBS.
+
+Добавлены изолированные unit-тесты трёх платформенных layouts и пустого
+результата. Discovery пока является отдельным launcher-компонентом:
+автоматическая передача его результата через будущий Python↔C ABI bridge
+ещё не подключена.
 
 C Engine пропускает известные Qt frontend-only плагины, которые нельзя
 безопасно загружать без соответствующего Qt frontend application. Ошибки
