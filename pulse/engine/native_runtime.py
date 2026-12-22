@@ -54,6 +54,13 @@ class NativeObsRuntime(ObsRuntime):
                 wayland=wayland,
             )
             self.failed_modules = []
+            if self.module_summary.get("failed", 0):
+                log.warning(
+                    "C Engine: %s OBS-модулей не загрузились; успешно: %s из %s",
+                    self.module_summary["failed"],
+                    self.module_summary.get("loaded", 0),
+                    self.module_summary.get("discovered", 0),
+                )
             self.canvas_size = (video.base_width, video.base_height)
             self.output_size = video.output_size
             self._started = True
