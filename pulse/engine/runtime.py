@@ -206,8 +206,11 @@ class ObsRuntime:
             raise RuntimeError("Не удалось отключить предпросмотр перед перенастройкой видео.")
         try:
             self._reset_video(video)
-        finally:
+        except Exception:
             self._install_preview_callback()
+            raise
+        else:
+            self._install_preview_callback(output_fps=video.fps)
 
     # ------------------------------------------------------------------
     # Кадры предпросмотра
@@ -219,27 +222,31 @@ class ObsRuntime:
         height = max(2, round(width * out_h / out_w))
         return width, height
 
-    def apply_preview_fps(self, preview_fps: int) -> None:
+    def apply_preview_fps(self, preview_fps: int, previous_fps: int | None = None) -> None:
         """Переподключить только предпросмотр с новой частотой, не трогая основной видеовыход."""
         if not self._started:
             return
+        previous_fps = self.config.general.preview_fps if previous_fps is None else previous_fps
         if not self._remove_preview_callback():
             raise RuntimeError("Не удалось отключить старый callback предпросмотра.")
         try:
             self._install_preview_callback(preview_fps=preview_fps)
         except Exception:
-            # Restore the previous configured rate if the new callback cannot
-            # be installed. The caller has not committed the new config yet.
             try:
-                self._install_preview_callback()
+                self._install_preview_callback(preview_fps=previous_fps)
             except Exception:
                 log.exception("Не удалось восстановить предыдущий callback предпросмотра")
             raise
 
-    def _install_preview_callback(self, preview_fps: int | None = None) -> None:
+    def _install_preview_callback(
+        self, preview_fps: int | None = None, output_fps: int | None = None
+    ) -> None:
         width, height = self._preview_size()
         preview_fps = max(1, int(
             self.config.general.preview_fps if preview_fps is None else preview_fps
+        ))
+        output_fps = max(1, int(
+            self.config.video.fps if output_fps is None else output_fps
         ))
         with self._lock:
             self._frame = None
@@ -257,6 +264,16 @@ class ObsRuntime:
 
         # The native bridge performs the frame copy without entering Python/GIL.
         # Keep the Python callback only as a compatibility fallback for unbuilt source trees.
+        lib = ctypes.CDLL(find_libobs())
+        add_callback = lib.obs_add_raw_video_callback2
+        remove_callback = lib.obs_remove_raw_video_callback
+        add_callback.argtypes = [
+            ctypes.POINTER(_VideoScaleInfo), ctypes.c_uint32, _RawVideoCallback, ctypes.c_void_p
+        ]
+        add_callback.restype = None
+        remove_callback.argtypes = [_RawVideoCallback, ctypes.c_void_p]
+        remove_callback.restype = None
+
         conversion = _VideoScaleInfo(int(VideoFormat.BGRA), width, height, 0, 0)
         callback_param = None
 
@@ -292,7 +309,7 @@ class ObsRuntime:
         self._callback = (lib, callback, conversion, bridge, callback_param)
         self._preview_frame_bytes = width * height * 4
         try:
-            divisor = _preview_frame_divisor(self.config.video.fps, preview_fps)
+            divisor = _preview_frame_divisor(output_fps, preview_fps)
             add_callback(ctypes.byref(conversion), divisor, callback, callback_param)
             log.info(
                 "Предпросмотр libobs: %sx%s, целевая частота %s FPS, делитель %s, native=%s",
