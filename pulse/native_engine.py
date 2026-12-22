@@ -611,6 +611,33 @@ class NativeEngine:
         lib.pulse_engine_input_type_get.restype = ctypes.c_int
         lib.pulse_engine_scene_set_program.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_scene_set_program.restype = ctypes.c_int
+        lib.pulse_engine_scene_count.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_scene_count.restype = ctypes.c_int
+        lib.pulse_engine_scene_get.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_scene_get.restype = ctypes.c_int
+        lib.pulse_engine_source_count.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_source_count.restype = ctypes.c_int
+        lib.pulse_engine_source_get.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_source_get.restype = ctypes.c_int
+        lib.pulse_engine_save_sources_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
+        ]
+        lib.pulse_engine_save_sources_json.restype = ctypes.c_int
+        lib.pulse_engine_load_sources_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p,
+            ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint32),
+        ]
+        lib.pulse_engine_load_sources_json.restype = ctypes.c_int
+        lib.pulse_engine_clear_sources.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_clear_sources.restype = ctypes.c_int
         lib.pulse_engine_scene_create.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
         ]
@@ -943,6 +970,65 @@ class NativeEngine:
             })
         return result
 
+    def save_sources(self) -> list[dict[str, Any]]:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        capacity = 16384
+        while capacity <= 64 * 1024 * 1024:
+            buffer = ctypes.create_string_buffer(capacity)
+            result = self._lib.pulse_engine_save_sources_json(
+                self._handle, buffer, capacity
+            )
+            if result == 0:
+                payload = json.loads(buffer.value.decode("utf-8"))
+                return payload.get("sources", [])
+            if result != 6:
+                self._check(result)
+            capacity *= 2
+        raise RuntimeError("Коллекция источников превышает допустимый размер 64 MiB.")
+
+    def load_sources(self, sources: list[dict[str, Any]]) -> tuple[list[NativeScene], list[NativeSource]]:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        payload = json.dumps({"sources": sources}, ensure_ascii=False, separators=(",", ":")).encode()
+        scene_count = ctypes.c_uint32()
+        source_count = ctypes.c_uint32()
+        self._check(self._lib.pulse_engine_load_sources_json(
+            self._handle, payload, ctypes.byref(scene_count), ctypes.byref(source_count)
+        ))
+        loaded_scenes = []
+        loaded_sources = []
+        for index in range(scene_count.value):
+            pointer = ctypes.c_void_p()
+            self._check(self._lib.pulse_engine_scene_get(
+                self._handle, index, ctypes.byref(pointer)
+            ))
+            loaded_scenes.append(NativeScene(self, pointer))
+        for index in range(source_count.value):
+            pointer = ctypes.c_void_p()
+            self._check(self._lib.pulse_engine_source_get(
+                self._handle, index, ctypes.byref(pointer)
+            ))
+            loaded_sources.append(NativeSource(self, pointer))
+        self.scenes.extend(loaded_scenes)
+        self.sources.extend(loaded_sources)
+        return loaded_scenes, loaded_sources
+
+    def clear_sources(self) -> None:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        self._check(self._lib.pulse_engine_clear_sources(self._handle))
+        self._invalidate_handles()
+
+    def _invalidate_handles(self) -> None:
+        for collection in (
+            self.scenes, self.sources, self.meters, self.faders,
+            self.outputs, self.encoders, self.services,
+        ):
+            for handle in collection:
+                handle._pointer = None
+            collection.clear()
+
     def create_scene(self, name: str) -> NativeScene:
         if not self._started:
             raise RuntimeError("Движок не запущен.")
@@ -1076,27 +1162,7 @@ class NativeEngine:
             self._lib.pulse_engine_destroy(self._handle)
         self._handle = ctypes.c_void_p()
         self._started = False
-        for scene in self.scenes:
-            scene._pointer = None
-        for source in self.sources:
-            source._pointer = None
-        for meter in self.meters:
-            meter._pointer = None
-        for fader in self.faders:
-            fader._pointer = None
-        for output in self.outputs:
-            output._pointer = None
-        for encoder in self.encoders:
-            encoder._pointer = None
-        for service in self.services:
-            service._pointer = None
-        self.scenes.clear()
-        self.sources.clear()
-        self.meters.clear()
-        self.faders.clear()
-        self.outputs.clear()
-        self.encoders.clear()
-        self.services.clear()
+        self._invalidate_handles()
 
     def __enter__(self) -> "NativeEngine":
         return self
