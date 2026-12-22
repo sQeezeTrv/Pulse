@@ -56,7 +56,7 @@ class RuntimeStats:
     lagged_frames: int
     total_frames: int
     preview_fps: float
-    preview_age_ms: float
+    preview_age_ms: float | None
 
 
 class ObsRuntime:
@@ -223,7 +223,7 @@ class ObsRuntime:
                 self._preview_stats_at = now
             preview_fps = self._preview_fps
             preview_age_ms = ((now_ns - self._last_frame_received_ns) / 1e6
-                              if self._last_frame_received_ns else 0.0)
+                              if self._last_frame_received_ns else None)
         return RuntimeStats(
             fps=float(lib.obs_get_active_fps()),
             frame_time_ms=float(lib.obs_get_average_frame_time_ns()) / 1e6,
