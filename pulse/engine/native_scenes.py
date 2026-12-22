@@ -386,11 +386,31 @@ class NativeSceneCollection(QObject):
         return new_name
 
     def remove_scene(self, name: str) -> bool:
-        if name not in self._scenes:
+        scene = self._scenes.get(name)
+        if scene is None:
             return False
         if len(self._scenes) <= 1:
             self.error.emit("Нельзя удалить последнюю сцену.")
             return False
+
+        # A nested scene is still a live source inside its parent scene.
+        # Removing it from libobs here would leave the project model with
+        # scene items that refer to an object no longer present in the
+        # collection. Require those references to be removed first.
+        for parent_name, parent_scene in self._scenes.items():
+            if parent_scene is scene:
+                continue
+            if any(
+                item["type_id"] == "scene" and item["uuid"] == scene.uuid
+                for item in parent_scene.items()
+            ):
+                self.error.emit(
+                    f"Нельзя удалить сцену «{name}»: она используется "
+                    f"во вложенной сцене «{parent_name}». "
+                    "Сначала удалите её из этой сцены."
+                )
+                return False
+
         if self._current == name:
             replacement = next(key for key in self._scenes if key != name)
             self.switch_scene(replacement, cut=True)
