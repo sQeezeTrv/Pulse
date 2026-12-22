@@ -14,8 +14,16 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from pylibobs import ComboFormat, OBSData, OBSDataArray, Properties, Property, PropertyType, Source
-from pylibobs._ffi import ffi, get_lib
+def _load_legacy_bindings() -> None:
+    """Load pylibobs only when the legacy backend is actually used."""
+    global ComboFormat, OBSData, OBSDataArray, Properties
+    global Property, PropertyType, Source, ffi, get_lib
+
+    from pylibobs import (
+        ComboFormat, OBSData, OBSDataArray, Properties, Property, PropertyType, Source,
+    )
+    from pylibobs._ffi import ffi, get_lib
+
 
 from pulse.engine.util import restore_settings, settings_snapshot
 
@@ -58,6 +66,8 @@ class PropertiesDialog(QDialog):
         super().__init__(parent)
         self._source = source
         self._native = callable(getattr(source, "property_schema", None))
+        if not self._native:
+            _load_legacy_bindings()
         self._on_change = on_change
         self._snapshot = (
             json.dumps(source.settings(), ensure_ascii=False, separators=(",", ":"))
