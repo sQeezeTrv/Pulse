@@ -925,6 +925,8 @@ static bool keep_collection_source(void *param, obs_source_t *source)
 typedef struct source_load_context {
     pulse_engine_t *engine;
     bool allocation_failed;
+    uint32_t scene_count;
+    uint32_t source_count;
 } source_load_context_t;
 
 static void register_loaded_source(void *param, obs_source_t *source)
@@ -963,6 +965,7 @@ static void register_loaded_source(void *param, obs_source_t *source)
         handle->ptr = scene_ref;
         handle->next = context->engine->scenes;
         context->engine->scenes = handle;
+        ++context->scene_count;
     } else {
         obs_source_t *source_ref = obs_source_get_ref(source);
         pulse_source_t *handle = calloc(1, sizeof(*handle));
@@ -978,6 +981,7 @@ static void register_loaded_source(void *param, obs_source_t *source)
         handle->ptr = source_ref;
         handle->next = context->engine->sources;
         context->engine->sources = handle;
+        ++context->source_count;
     }
 }
 
@@ -1017,18 +1021,13 @@ pulse_engine_result_t pulse_engine_load_sources_json(
     obs_data_t *root;
     obs_data_array_t *array;
     source_load_context_t context;
-    uint32_t scene_count = 0;
-    uint32_t source_count = 0;
-    pulse_scene_t *scene;
-    pulse_source_t *source;
+    uint32_t scene_count;
+    uint32_t source_count;
 
     if (engine == NULL || json == NULL || out_scene_count == NULL || out_source_count == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
-    if (engine->scenes != NULL || engine->sources != NULL)
-        return PULSE_ENGINE_ERROR_INVALID_STATE;
-
     root = obs_data_create_from_json(json);
     if (root == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
@@ -1039,6 +1038,8 @@ pulse_engine_result_t pulse_engine_load_sources_json(
 
     context.engine = engine;
     context.allocation_failed = false;
+    context.scene_count = 0;
+    context.source_count = 0;
     obs_load_sources(array, register_loaded_source, &context);
     obs_data_array_release(array);
 
@@ -1047,10 +1048,8 @@ pulse_engine_result_t pulse_engine_load_sources_json(
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
 
-    for (scene = engine->scenes; scene != NULL; scene = scene->next)
-        ++scene_count;
-    for (source = engine->sources; source != NULL; source = source->next)
-        ++source_count;
+    scene_count = context.scene_count;
+    source_count = context.source_count;
     *out_scene_count = scene_count;
     *out_source_count = source_count;
     return PULSE_ENGINE_OK;
