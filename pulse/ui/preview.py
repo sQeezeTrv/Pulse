@@ -8,11 +8,11 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QImage, QKeyEvent, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from pylibobs import BoundsType
+from pulse.engine.obs_types import BoundsType
 
 from pulse.engine import geometry
 from pulse.engine.runtime_base import Frame
-from pulse.engine.scenes import ItemRef, SceneCollection
+from pulse.engine.scene_base import ItemRef, SceneCollectionBase as SceneCollection
 from pulse.ui import theme
 
 HANDLE_SIZE = 9.0
