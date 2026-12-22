@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from pulse.engine.runtime import ObsRuntime, RuntimeStats
+from pulse.engine.runtime import (\n    ObsRuntime, RuntimeStats, PreviewBridge, VideoFormat, _preview_frame_divisor,\n)
 from pulse.native_engine import NativeEngine
 
 log = logging.getLogger(__name__)
@@ -74,6 +74,76 @@ class NativeObsRuntime(ObsRuntime):
             native.shutdown()
             self.native = None
             raise
+
+    def _install_preview_callback(
+        self, preview_fps: int | None = None, output_fps: int | None = None
+    ) -> None:
+        if self.native is None or not self.native.started:
+            raise RuntimeError("Нативный C Engine не запущен.")
+        if PreviewBridge is None:
+            # Keep the source-tree fallback for environments where the optional
+            # extension has not been built yet.
+            super()._install_preview_callback(preview_fps, output_fps)
+            return
+
+        width, height = self._preview_size()
+        preview_fps = max(1, int(
+            self.config.general.preview_fps if preview_fps is None else preview_fps
+        ))
+        output_fps = max(1, int(
+            self.config.video.fps if output_fps is None else output_fps
+        ))
+        divisor = _preview_frame_divisor(output_fps, preview_fps)
+
+        with self._lock:
+            self._frame = None
+            self._preview_frames_total = 0
+            self._preview_stats_frames = 0
+            self._preview_stats_at = time.monotonic()
+            self._preview_fps = 0.0
+            self._preview_display_total = 0
+            self._preview_stats_display = 0
+            self._preview_bytes_total = 0
+            self._preview_stats_bytes = 0
+            self._preview_display_fps = 0.0
+            self._preview_mb_s = 0.0
+            self._last_frame_received_ns = 0
+
+        bridge = PreviewBridge(width, height)
+        callback = ctypes.cast(bridge.callback_address(), self.native.raw_video_callback_type)
+        param = bridge.param_address()
+        try:
+            self.native.add_raw_video_callback(
+                width, height, int(VideoFormat.BGRA), divisor, callback, param
+            )
+        except Exception:
+            del callback
+            del bridge
+            raise
+
+        self._bridge = bridge
+        self._callback = (callback, bridge)
+        self._preview_frame_bytes = width * height * 4
+        log.info(
+            "Предпросмотр C Engine: %sx%s, целевая частота %s FPS, делитель %s",
+            width, height, preview_fps, divisor,
+        )
+
+    def _remove_preview_callback(self) -> bool:
+        if self._callback is None:
+            return True
+        if self.native is None or not self.native.started:
+            self._callback = None
+            self._bridge = None
+            return True
+        try:
+            self.native.remove_raw_video_callback()
+        except Exception:
+            log.exception("Не удалось отключить callback предпросмотра через C Engine")
+            return False
+        self._callback = None
+        self._bridge = None
+        return True
 
     def _reset_video(self, video) -> None:
         if self.native is None or not self.native.started:
