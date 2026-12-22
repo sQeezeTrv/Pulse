@@ -44,9 +44,20 @@ endif()
 
 add_library(pulse_cengine SHARED
     src/engine.c
+    src/engine_internal.c
+    src/catalog.c
+    src/serialization.c
+    src/output.c
+    src/audio.c
+    src/properties.c
+    src/scene.c
 )
 
 target_compile_definitions(pulse_cengine PRIVATE PULSE_ENGINE_BUILD)
+set_target_properties(pulse_cengine PROPERTIES
+    C_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+)
 
 target_include_directories(pulse_cengine
     PUBLIC
