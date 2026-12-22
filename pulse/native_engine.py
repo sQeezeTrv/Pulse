@@ -346,7 +346,13 @@ class NativeEngine:
                 "skipped": summary.skipped,
                 "failed": summary.failed,
             }
-            self._check(result)
+            # Optional OBS plugins can fail independently. Keep a usable
+            # engine when at least one module loaded; the summary exposes
+            # partial failures to the host for diagnostics.
+            if result == 10 and summary.loaded == 0:
+                self._check(result)
+            elif result not in (0, 10):
+                self._check(result)
             self._started = True
             return self.module_summary
         except Exception:
