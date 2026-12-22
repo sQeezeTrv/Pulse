@@ -220,6 +220,39 @@ class PropertiesDialog(QDialog):
             line.textChanged.connect(lambda v, n=name: self._set(n, v))
             return line, description
 
+        if kind == 5:  # OBS_PROPERTY_PATH
+            box = QWidget()
+            layout = QHBoxLayout(box)
+            layout.setContentsMargins(0, 0, 0, 0)
+            line = QLineEdit(str(value or ""))
+            line.textChanged.connect(lambda v, n=name: self._set(n, v))
+            browse = QPushButton("Обзор…")
+            path_type = int(prop.get("path_type", 0))
+            file_filter = str(prop.get("filter", ""))
+            default_path = str(prop.get("default_path", ""))
+
+            def choose_path():
+                start = line.text() or default_path
+                if path_type == 2:  # OBS_PATH_DIRECTORY
+                    selected = QFileDialog.getExistingDirectory(
+                        self, description, start
+                    )
+                elif path_type == 1:  # OBS_PATH_FILE_SAVE
+                    selected, _ = QFileDialog.getSaveFileName(
+                        self, description, start, file_filter
+                    )
+                else:  # OBS_PATH_FILE
+                    selected, _ = QFileDialog.getOpenFileName(
+                        self, description, start, file_filter
+                    )
+                if selected:
+                    line.setText(selected)
+
+            browse.clicked.connect(choose_path)
+            layout.addWidget(line, 1)
+            layout.addWidget(browse)
+            return box, description
+
         if kind == 6:  # OBS_PROPERTY_LIST
             combo = QComboBox()
             combo.setSizeAdjustPolicy(
