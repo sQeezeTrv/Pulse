@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
-from pylibobs import Alignment, BoundsType
+from pulse.engine.obs_types import Alignment, BoundsType
 
 from pulse.engine import geometry
 from pulse.engine.util import name_taken, unique_name
