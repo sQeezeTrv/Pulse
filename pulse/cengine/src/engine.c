@@ -779,6 +779,62 @@ pulse_engine_result_t pulse_engine_input_type_get(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_scene_count(
+    pulse_engine_t *engine, uint32_t *out_count)
+{
+    pulse_scene_t *scene;
+    uint32_t count = 0;
+    if (engine == NULL || out_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    for (scene = engine->scenes; scene != NULL; scene = scene->next)
+        ++count;
+    *out_count = count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_get(
+    pulse_engine_t *engine, uint32_t index, pulse_scene_t **out_scene)
+{
+    pulse_scene_t *scene;
+    if (engine == NULL || out_scene == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_scene = NULL;
+    for (scene = engine->scenes; scene != NULL && index > 0; scene = scene->next)
+        --index;
+    if (scene == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_scene = scene;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_count(
+    pulse_engine_t *engine, uint32_t *out_count)
+{
+    pulse_source_t *source;
+    uint32_t count = 0;
+    if (engine == NULL || out_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    for (source = engine->sources; source != NULL; source = source->next)
+        ++count;
+    *out_count = count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_get(
+    pulse_engine_t *engine, uint32_t index, pulse_source_t **out_source)
+{
+    pulse_source_t *source;
+    if (engine == NULL || out_source == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_source = NULL;
+    for (source = engine->sources; source != NULL && index > 0; source = source->next)
+        --index;
+    if (source == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_source = source;
+    return PULSE_ENGINE_OK;
+}
+
 static bool keep_collection_source(void *param, obs_source_t *source)
 {
     (void)param;
