@@ -365,6 +365,9 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_fader_set_deflection(
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_fader_get(
     const pulse_audio_fader_t *fader, float *out_db, float *out_deflection);
 
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_properties_json(
+    pulse_engine_t *engine, const char *type_id, const char *settings_json,
+    char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_settings_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_defaults_json(
