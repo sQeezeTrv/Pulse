@@ -393,10 +393,19 @@ class MainWindow(QMainWindow):
             ram = self._process.memory_info().rss / (1024 * 1024)
         except psutil.Error:
             cpu, ram = 0.0, 0.0
-        self.stats_label.setText(
-            f"CPU {cpu:.0f}%   ·   ОЗУ {ram:.0f} МБ   ·   {stats.fps:.1f} FPS   ·   "
-            f"кадр {stats.frame_time_ms:.1f} мс   ·   пропущено {stats.lagged_frames}"
-        )
+        parts = [
+            f"CPU {cpu:.0f}%",
+            f"ОЗУ {ram:.0f} МБ",
+            f"рендер {stats.fps:.1f} FPS / {stats.frame_time_ms:.1f} мс / лаг {stats.lagged_frames}",
+            f"предпросмотр {stats.preview_fps:.1f} FPS",
+        ]
+        stream = self.outputs.stats("stream")
+        if stream.state != STATE_IDLE:
+            parts.append(f"эфир: потеряно {stream.dropped}/{stream.total_frames}")
+        record = self.outputs.stats("record")
+        if record.state != STATE_IDLE:
+            parts.append(f"запись: потеряно {record.dropped}/{record.total_frames}")
+        self.stats_label.setText("   ·   ".join(parts))
 
     # ==================================================================
     # Запись и трансляция
