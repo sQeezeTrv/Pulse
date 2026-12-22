@@ -2650,6 +2650,33 @@ pulse_engine_result_t pulse_engine_source_update_json(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_source_click_property_button(
+    pulse_source_t *source, const char *property_name, int *out_clicked)
+{
+    obs_properties_t *properties;
+    obs_property_t *property;
+    bool clicked;
+
+    if (source == NULL || source->ptr == NULL || property_name == NULL ||
+        property_name[0] == '\0' || out_clicked == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    properties = obs_source_properties(source->ptr);
+    if (properties == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    property = obs_properties_get(properties, property_name);
+    if (property == NULL || obs_property_get_type(property) != OBS_PROPERTY_BUTTON) {
+        obs_properties_destroy(properties);
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    }
+
+    clicked = obs_property_button_clicked(property, source->ptr);
+    obs_properties_destroy(properties);
+    *out_clicked = clicked ? 1 : 0;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_get_info(
     const pulse_source_t *source, char *name, size_t name_capacity,
     char *type_id, size_t type_capacity, char *uuid, size_t uuid_capacity)
