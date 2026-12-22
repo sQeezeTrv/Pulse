@@ -603,6 +603,116 @@ pulse_engine_result_t pulse_engine_input_type_get(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_scene_set_name(
+    pulse_scene_t *scene, const char *name)
+{
+    if (scene == NULL || scene->ptr == NULL || name == NULL || name[0] == '\0')
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_name(obs_scene_get_source(scene->ptr), name);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_duplicate(
+    pulse_scene_t *scene, const char *new_name, int copy_sources,
+    pulse_scene_t **out_scene)
+{
+    pulse_scene_t *handle;
+    obs_scene_t *duplicate;
+    if (scene == NULL || scene->ptr == NULL || new_name == NULL ||
+        new_name[0] == '\0' || out_scene == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_scene = NULL;
+    duplicate = obs_scene_duplicate(
+        scene->ptr, new_name,
+        copy_sources ? OBS_SCENE_DUP_COPY : OBS_SCENE_DUP_REFS
+    );
+    if (duplicate == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_scene_release(duplicate);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = scene->owner;
+    handle->ptr = duplicate;
+    handle->next = scene->owner->scenes;
+    scene->owner->scenes = handle;
+    *out_scene = handle;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_add_scene(
+    pulse_scene_t *scene, pulse_scene_t *nested_scene, int64_t *out_item_id)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || nested_scene == NULL || out_item_id == NULL ||
+        scene->ptr == NULL || nested_scene->ptr == NULL ||
+        scene->owner != nested_scene->owner || scene == nested_scene)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = obs_scene_add(scene->ptr, obs_scene_get_source(nested_scene->ptr));
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    *out_item_id = obs_sceneitem_get_id(item);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_load_json(
+    pulse_engine_t *engine, const char *source_json, pulse_source_t **out_source)
+{
+    obs_data_t *data;
+    obs_source_t *source;
+    pulse_source_t *handle;
+    if (engine == NULL || source_json == NULL || out_source == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_source = NULL;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    data = obs_data_create_from_json(source_json);
+    if (data == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    source = obs_load_source(data);
+    obs_data_release(data);
+    if (source == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_source_release(source);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = engine;
+    handle->ptr = source;
+    handle->next = engine->sources;
+    engine->sources = handle;
+    *out_source = handle;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_save_json(
+    const pulse_source_t *source, char *buffer, size_t capacity)
+{
+    obs_data_t *data;
+    const char *json;
+    bool copied;
+    if (source == NULL || source->ptr == NULL || buffer == NULL || capacity == 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    data = obs_save_source(source->ptr);
+    if (data == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    json = obs_data_get_json(data);
+    copied = copy_text(json, buffer, capacity);
+    obs_data_release(data);
+    return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+}
+
+pulse_engine_result_t pulse_engine_source_set_name(
+    pulse_source_t *source, const char *name)
+{
+    if (source == NULL || source->ptr == NULL || name == NULL || name[0] == '\0')
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_name(source->ptr, name);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_set_program(pulse_scene_t *scene)
 {
     if (scene == NULL || scene->ptr == NULL || scene->owner == NULL ||
