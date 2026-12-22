@@ -17,6 +17,8 @@ add_library(pulse_cengine SHARED
     src/engine.c
 )
 
+target_compile_definitions(pulse_cengine PRIVATE PULSE_ENGINE_BUILD)
+
 target_include_directories(pulse_cengine
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
