@@ -749,6 +749,23 @@ class NativeEngine:
         lib.pulse_engine_source_set_mixers.restype = ctypes.c_int
         lib.pulse_engine_source_set_volume.argtypes = [ctypes.c_void_p, ctypes.c_float]
         lib.pulse_engine_source_set_volume.restype = ctypes.c_int
+        lib.pulse_engine_audio_monitoring_available.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)
+        ]
+        lib.pulse_engine_audio_monitoring_available.restype = ctypes.c_int
+        lib.pulse_engine_audio_monitoring_device_count.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_audio_monitoring_device_count.restype = ctypes.c_int
+        lib.pulse_engine_audio_monitoring_device_get.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32,
+            ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t,
+        ]
+        lib.pulse_engine_audio_monitoring_device_get.restype = ctypes.c_int
+        lib.pulse_engine_audio_monitoring_set.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p
+        ]
+        lib.pulse_engine_audio_monitoring_set.restype = ctypes.c_int
         lib.pulse_engine_audio_meter_create.argtypes = [
             ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
             ctypes.POINTER(ctypes.c_void_p),
@@ -1174,6 +1191,36 @@ class NativeEngine:
         service = NativeService(self, pointer)
         self.services.append(service)
         return service
+
+    def audio_monitoring_available(self) -> bool:
+        available = ctypes.c_int()
+        self._check(self._lib.pulse_engine_audio_monitoring_available(
+            self._handle, ctypes.byref(available)
+        ))
+        return bool(available.value)
+
+    def audio_monitoring_devices(self) -> list[tuple[str, str]]:
+        count = ctypes.c_uint32()
+        self._check(self._lib.pulse_engine_audio_monitoring_device_count(
+            self._handle, ctypes.byref(count)
+        ))
+        devices = []
+        for index in range(count.value):
+            name = ctypes.create_string_buffer(512)
+            device_id = ctypes.create_string_buffer(512)
+            self._check(self._lib.pulse_engine_audio_monitoring_device_get(
+                self._handle, index, name, len(name), device_id, len(device_id)
+            ))
+            devices.append((
+                name.value.decode("utf-8", errors="replace"),
+                device_id.value.decode("utf-8", errors="replace"),
+            ))
+        return devices
+
+    def set_audio_monitoring_device(self, name: str, device_id: str) -> None:
+        self._check(self._lib.pulse_engine_audio_monitoring_set(
+            self._handle, name.encode(), device_id.encode()
+        ))
 
     def set_audio_channel(self, channel: int, source: NativeSource | None) -> None:
         pointer = source._require() if source is not None else None
