@@ -25,6 +25,11 @@ from pylibobs import (  # noqa: E402  (bootstrap.configure() вызываетс�
 from pylibobs._ffi import get_lib  # noqa: E402
 from pylibobs._lib import find_libobs  # noqa: E402
 
+try:
+    from pulse._preview_bridge import PreviewBridge
+except ImportError:  # Source-tree runs without the package build use the compatibility callback.
+    PreviewBridge = None
+
 log = logging.getLogger(__name__)
 
 PREVIEW_MAX_WIDTH = 1280
@@ -89,6 +94,7 @@ class RuntimeStats:
     preview_display_fps: float
     preview_mb_s: float
     preview_age_ms: float | None
+    preview_dropped: int
 
 
 class ObsRuntime:
@@ -100,6 +106,8 @@ class ObsRuntime:
         self._lock = threading.Lock()
         self._frame: Frame | None = None
         self._callback = None
+        self._bridge = None
+        self._preview_frame_bytes = 0
         self._preview_frames_total = 0
         self._preview_stats_frames = 0
         self._preview_stats_at = time.monotonic()
@@ -247,59 +255,66 @@ class ObsRuntime:
             self._preview_mb_s = 0.0
             self._last_frame_received_ns = 0
 
-        # Apply the FPS limit inside libobs, before it enters the Python callback
-        # and before ctypes copies the frame into a Python bytes object.
-        lib = ctypes.CDLL(find_libobs())
-        add_callback = lib.obs_add_raw_video_callback2
-        remove_callback = lib.obs_remove_raw_video_callback
-        add_callback.argtypes = [
-            ctypes.POINTER(_VideoScaleInfo), ctypes.c_uint32, _RawVideoCallback, ctypes.c_void_p
-        ]
-        add_callback.restype = None
-        remove_callback.argtypes = [_RawVideoCallback, ctypes.c_void_p]
-        remove_callback.restype = None
-
+        # The native bridge performs the frame copy without entering Python/GIL.
+        # Keep the Python callback only as a compatibility fallback for unbuilt source trees.
         conversion = _VideoScaleInfo(int(VideoFormat.BGRA), width, height, 0, 0)
+        callback_param = None
 
-        def on_raw_frame(_param, frame_ptr) -> None:
-            try:
-                raw_frame = frame_ptr.contents
-                stride = int(raw_frame.linesize[0])
-                data_ptr = raw_frame.data[0]
-                if not data_ptr or stride < width * 4:
-                    return
-                raw = ctypes.string_at(data_ptr, stride * height)
-                self._on_frame(
-                    [raw], [int(value) for value in raw_frame.linesize],
-                    width, height, int(VideoFormat.BGRA), int(raw_frame.timestamp),
-                )
-            except Exception:
-                log.exception("Ошибка получения кадра предпросмотра из libobs")
+        if PreviewBridge is not None:
+            bridge = PreviewBridge(width, height)
+            callback = ctypes.cast(bridge.callback_address(), _RawVideoCallback)
+            callback_param = ctypes.c_void_p(bridge.param_address())
+            self._bridge = bridge
+        else:
+            bridge = None
 
-        callback = _RawVideoCallback(on_raw_frame)
-        self._callback = (lib, callback, conversion)
+            def on_raw_frame(_param, frame_ptr) -> None:
+                try:
+                    raw_frame = frame_ptr.contents
+                    stride = int(raw_frame.linesize[0])
+                    data_ptr = raw_frame.data[0]
+                    if not data_ptr or stride < width * 4:
+                        return
+                    raw = ctypes.string_at(data_ptr, stride * height)
+                    self._on_frame(
+                        [raw], [int(value) for value in raw_frame.linesize],
+                        width, height, int(VideoFormat.BGRA), int(raw_frame.timestamp),
+                    )
+                except Exception:
+                    log.exception("Ошибка получения кадра предпросмотра из libobs")
+
+            callback = _RawVideoCallback(on_raw_frame)
+            log.warning(
+                "Нативный preview bridge не собран; используется Python callback, "
+                "который может задерживать видеопоток."
+            )
+
+        self._callback = (lib, callback, conversion, bridge, callback_param)
+        self._preview_frame_bytes = width * height * 4
         try:
             divisor = _preview_frame_divisor(self.config.video.fps, preview_fps)
-            add_callback(ctypes.byref(conversion), divisor, callback, None)
+            add_callback(ctypes.byref(conversion), divisor, callback, callback_param)
             log.info(
-                "Предпросмотр libobs: %sx%s, целевая частота %s FPS, делитель %s",
-                width, height, preview_fps, divisor,
+                "Предпросмотр libobs: %sx%s, целевая частота %s FPS, делитель %s, native=%s",
+                width, height, preview_fps, divisor, bridge is not None,
             )
         except Exception:
             self._callback = None
+            self._bridge = None
             raise
 
     def _remove_preview_callback(self) -> bool:
         if self._callback is None:
             return True
-        lib, callback, _conversion = self._callback
+        lib, callback, _conversion, _bridge, callback_param = self._callback
         try:
-            lib.obs_remove_raw_video_callback(callback, None)
+            lib.obs_remove_raw_video_callback(callback, callback_param)
         except Exception:
             # Keep the ctypes callback alive: libobs may still hold its pointer.
             log.exception("Не удалось отключить raw video callback libobs")
             return False
         self._callback = None
+        self._bridge = None
         return True
 
     def _on_frame(self, planes, linesizes, width, height, _fmt, timestamp_ns) -> None:
@@ -317,7 +332,20 @@ class ObsRuntime:
             self._last_frame_received_ns = received_ns
 
     def take_frame(self) -> Frame | None:
-        """Вернуть кадр, появившийся после предыдущего вызова (или None)."""
+        """Вернуть последний готовый кадр; устаревшие кадры не ставятся в очередь."""
+        bridge = self._bridge
+        if bridge is not None:
+            payload = bridge.take_latest()
+            if payload is None:
+                return None
+            data, stride, width, height, timestamp_ns = payload
+            frame = Frame(data, stride, width, height, timestamp_ns)
+            with self._lock:
+                self._preview_display_total += 1
+                self._last_frame_received_ns = time.monotonic_ns()
+            return frame
+
+        # Compatibility path for an unbuilt source tree.
         with self._lock:
             frame, self._frame = self._frame, None
             if frame is not None:
@@ -332,18 +360,27 @@ class ObsRuntime:
         lib = get_lib()
         now = time.monotonic()
         now_ns = time.monotonic_ns()
+        bridge = self._bridge
+        if bridge is not None:
+            received_total, copied_total, dropped_total = bridge.stats()
+            bytes_total = copied_total * self._preview_frame_bytes
+        else:
+            received_total = self._preview_frames_total
+            bytes_total = self._preview_bytes_total
+            dropped_total = 0
+
         with self._lock:
             elapsed = now - self._preview_stats_at
             if elapsed >= 0.5:
-                received = self._preview_frames_total - self._preview_stats_frames
+                received = received_total - self._preview_stats_frames
                 self._preview_fps = received / elapsed
                 displayed = self._preview_display_total - self._preview_stats_display
                 self._preview_display_fps = displayed / elapsed
-                byte_delta = self._preview_bytes_total - self._preview_stats_bytes
+                byte_delta = bytes_total - self._preview_stats_bytes
                 self._preview_mb_s = byte_delta / elapsed / (1024 * 1024)
-                self._preview_stats_frames = self._preview_frames_total
+                self._preview_stats_frames = received_total
                 self._preview_stats_display = self._preview_display_total
-                self._preview_stats_bytes = self._preview_bytes_total
+                self._preview_stats_bytes = bytes_total
                 self._preview_stats_at = now
             preview_fps = self._preview_fps
             preview_display_fps = self._preview_display_fps
@@ -359,6 +396,7 @@ class ObsRuntime:
             preview_display_fps=preview_display_fps,
             preview_mb_s=preview_mb_s,
             preview_age_ms=preview_age_ms,
+            preview_dropped=int(dropped_total),
         )
 
 
