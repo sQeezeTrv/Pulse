@@ -8,7 +8,7 @@ import time
 from pulse.engine.outputs import (
     OutputManager, _Job, _RECORD_OUTPUTS, STATE_ACTIVE, STATE_RECONNECTING,
     STATE_STARTING, STATE_STOPPING, START_TIMEOUT_SECONDS, STOP_TIMEOUT_SECONDS,
-    video_encoder_candidates, video_encoder_settings,
+    video_encoder_settings,
 )
 from pulse.native_engine import NativeEngine
 
@@ -20,8 +20,32 @@ class NativeOutputManager(OutputManager):
         super().__init__(config, parent)
         self.engine = engine
 
+    def _video_encoder_candidates(self, encoder_id: str) -> list[str]:
+        if encoder_id != "auto":
+            return [encoder_id]
+
+        available = {
+            item["id"] for item in self.engine.catalog("encoder")
+        }
+        priority = (
+            "obs_nvenc_h264_tex",
+            "ffmpeg_nvenc",
+            "h264_texture_amf",
+            "obs_qsv11_v2",
+            "obs_qsv11",
+            "ffmpeg_vaapi_tex",
+            "obs_x264",
+            "ffmpeg_openh264",
+        )
+        candidates = [candidate for candidate in priority if candidate in available]
+        if not candidates:
+            raise RuntimeError(
+                "libobs не обнаружил доступного H.264-кодировщика для RTMP."
+            )
+        return candidates
+
     def _make_encoders(self, cfg, label: str):
-        candidates = video_encoder_candidates(cfg.video_encoder)
+        candidates = self._video_encoder_candidates(cfg.video_encoder)
         venc = None
         encoder_id = ""
         for index, candidate in enumerate(candidates):
