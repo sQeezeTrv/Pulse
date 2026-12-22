@@ -174,6 +174,23 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_get_obs_version(
     size_t capacity
 );
 
+typedef struct pulse_engine_transform {
+    double position_x;
+    double position_y;
+    double scale_x;
+    double scale_y;
+    double rotation;
+    uint32_t alignment;
+    int32_t bounds_type;
+    uint32_t bounds_alignment;
+    double bounds_width;
+    double bounds_height;
+    int32_t crop_left;
+    int32_t crop_top;
+    int32_t crop_right;
+    int32_t crop_bottom;
+} pulse_engine_transform_t;
+
 /*
  * Scene/source handles are opaque and owned by the engine. They are
  * automatically invalidated when the engine shuts down. Callers may release
@@ -198,6 +215,18 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_locked(
     pulse_scene_t *scene, int64_t item_id, int locked);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_count(
     const pulse_scene_t *scene, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_order(
+    pulse_scene_t *scene, int64_t item_id, int32_t position);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_transform(
+    const pulse_scene_t *scene, int64_t item_id, pulse_engine_transform_t *transform);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_transform(
+    pulse_scene_t *scene, int64_t item_id, const pulse_engine_transform_t *transform);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_update_json(
+    pulse_source_t *source, const char *settings_json);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_info(
+    const pulse_source_t *source, char *name, size_t name_capacity,
+    char *type_id, size_t type_capacity, char *uuid, size_t uuid_capacity);
+
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item(
     const pulse_scene_t *scene, uint32_t index, int64_t *out_item_id,
     char *source_name, size_t source_name_capacity,
