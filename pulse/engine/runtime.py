@@ -425,7 +425,7 @@ class ObsRuntime:
 _glib = None
 
 
-def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 2.0) -> int:
+def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 4.0) -> int:
     """Pump pending GLib work without allowing a large backlog to monopolize Qt."""
     global _glib
     if platform.system() != "Linux":
