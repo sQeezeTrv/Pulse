@@ -279,8 +279,23 @@ class OutputManager(QObject):
     @staticmethod
     def _make_encoders(cfg: EncoderConfig, label: str) -> tuple[VideoEncoder, AudioEncoder]:
         encoder_id = resolve_video_encoder(cfg.video_encoder)
-        venc = VideoEncoder.create(encoder_id, f"Pulse: видео ({label})",
-                                   video_encoder_settings(encoder_id, cfg))
+        try:
+            venc = VideoEncoder.create(
+                encoder_id, f"Pulse: видео ({label})",
+                video_encoder_settings(encoder_id, cfg),
+            )
+        except Exception:
+            # A registered NVENC encoder can still fail to initialize at runtime.
+            # In automatic mode, fall back to software H.264 if it is available.
+            available = {name for name, _label in list_encoders(video=True)}
+            if cfg.video_encoder != "auto" or encoder_id == "obs_x264" or "obs_x264" not in available:
+                raise
+            log.exception("Аппаратный кодировщик %s не запустился; пробуем x264", encoder_id)
+            encoder_id = "obs_x264"
+            venc = VideoEncoder.create(
+                encoder_id, f"Pulse: видео ({label})",
+                video_encoder_settings(encoder_id, cfg),
+            )
         try:
             aenc = AudioEncoder.create(cfg.audio_encoder, f"Pulse: звук ({label})",
                                        {"bitrate": cfg.audio_bitrate}, 0)
