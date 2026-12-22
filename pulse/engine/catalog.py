@@ -5,13 +5,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from pylibobs import (
-    enum_filter_types,
-    enum_input_types2,
-    enum_transition_types,
-    get_source_display_name,
-)
-from pylibobs._ffi import get_lib
+def _legacy_bindings():
+    """Load pylibobs only when a legacy catalog query is actually requested."""
+    from pylibobs import (
+        enum_filter_types,
+        enum_input_types2,
+        enum_transition_types,
+        get_source_display_name,
+    )
+    from pylibobs._ffi import get_lib
+    return enum_filter_types, enum_input_types2, enum_transition_types, get_source_display_name, get_lib
+
 
 # obs_source_info.output_flags
 FLAG_VIDEO = 1 << 0
@@ -81,6 +85,7 @@ def icon_for(type_id: str) -> str:
 
 
 def output_flags(type_id: str) -> int:
+    *_, get_lib = _legacy_bindings()
     return int(get_lib().obs_get_source_output_flags(type_id.encode()))
 
 
@@ -91,6 +96,7 @@ def _version(type_id: str) -> int:
 
 def list_input_types() -> list[SourceType]:
     """Все доступные типы источников без устаревших и дубликатов версий."""
+    _, enum_input_types2, _, get_source_display_name, _ = _legacy_bindings()
     best: dict[str, str] = {}
     for item in enum_input_types2():
         if item.unversioned_id in _HIDDEN_TYPES or item.id in _HIDDEN_TYPES:
@@ -134,6 +140,7 @@ def list_input_types() -> list[SourceType]:
 
 def list_filter_types(audio: bool | None = None) -> list[tuple[str, str]]:
     """Фильтры (id, отображаемое имя). audio=True — только звуковые, False — только видео."""
+    enum_filter_types, _, _, get_source_display_name, _ = _legacy_bindings()
     result = []
     for type_id in enum_filter_types():
         flags = output_flags(type_id)
@@ -154,6 +161,7 @@ def list_filter_types(audio: bool | None = None) -> list[tuple[str, str]]:
 
 
 def list_transition_types() -> list[tuple[str, str]]:
+    _, _, enum_transition_types, get_source_display_name, _ = _legacy_bindings()
     result = []
     for type_id in enum_transition_types():
         result.append((type_id, get_source_display_name(type_id) or type_id))
