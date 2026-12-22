@@ -425,7 +425,8 @@ class ObsRuntime:
 _glib = None
 
 
-def pump_glib_events(max_iterations: int = 32) -> int:
+def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 2.0) -> int:
+    """Pump pending GLib work without allowing a large backlog to monopolize Qt."""
     global _glib
     if platform.system() != "Linux":
         return 0
@@ -435,7 +436,11 @@ def pump_glib_events(max_iterations: int = 32) -> int:
             _glib.g_main_context_iteration.argtypes = [ctypes.c_void_p, ctypes.c_int]
             _glib.g_main_context_iteration.restype = ctypes.c_int
         dispatched = 0
+        started_ns = time.monotonic_ns()
+        budget_ns = max(0, int(time_budget_ms * 1_000_000))
         for _ in range(max_iterations):
+            if time.monotonic_ns() - started_ns >= budget_ns:
+                break
             if not _glib.g_main_context_iteration(None, 0):
                 break
             dispatched += 1
