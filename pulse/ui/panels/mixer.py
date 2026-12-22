@@ -102,7 +102,7 @@ class MixerStrip(QFrame):
             self.mute.blockSignals(False)
             self._apply_mute_visual(muted)
         if not self.fader.isSliderDown():
-            target = round(AudioManager.deflection(self.entry) * FADER_STEPS)
+            target = round(AudioManagerBase.deflection(self.entry) * FADER_STEPS)
             if target != self.fader.value():
                 self.fader.blockSignals(True)
                 self.fader.setValue(target)
@@ -140,7 +140,7 @@ class MixerPanel(QWidget):
 
     STRIP_MIN_WIDTH = 420
 
-    def __init__(self, audio: AudioManager, parent=None):
+    def __init__(self, audio: AudioManagerBase, parent=None):
         super().__init__(parent)
         self._audio = audio
         self._strips: dict[str, MixerStrip] = {}
