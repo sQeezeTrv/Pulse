@@ -140,6 +140,37 @@ class NativeSource:
             self._require(), payload
         ))
 
+    def settings(self) -> dict[str, Any]:
+        capacity = 4096
+        while capacity <= 16 * 1024 * 1024:
+            buffer = ctypes.create_string_buffer(capacity)
+            result = self._engine._lib.pulse_engine_source_get_settings_json(
+                self._require(), buffer, capacity
+            )
+            if result == 0:
+                return json.loads(buffer.value.decode("utf-8"))
+            if result != 6:
+                self._engine._check(result)
+            capacity *= 2
+        raise RuntimeError("Настройки источника превышают допустимый размер 16 MiB.")
+
+    def add_filter(self, filter_source: "NativeSource") -> None:
+        if filter_source._engine is not self._engine:
+            raise ValueError("Фильтр принадлежит другому движку.")
+        self._engine._check(self._engine._lib.pulse_engine_source_add_filter(
+            self._require(), filter_source._require()
+        ))
+
+    def remove_filter(self, filter_source: "NativeSource") -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_remove_filter(
+            self._require(), filter_source._require()
+        ))
+
+    def set_filter_index(self, filter_source: "NativeSource", index: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_filter_index(
+            self._require(), filter_source._require(), index
+        ))
+
     def rename(self, name: str) -> None:
         self._engine._check(self._engine._lib.pulse_engine_source_set_name(
             self._require(), name.encode("utf-8")
@@ -415,6 +446,22 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
         lib.pulse_engine_source_save_json.restype = ctypes.c_int
+        lib.pulse_engine_source_get_settings_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
+        ]
+        lib.pulse_engine_source_get_settings_json.restype = ctypes.c_int
+        lib.pulse_engine_source_defaults_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t
+        ]
+        lib.pulse_engine_source_defaults_json.restype = ctypes.c_int
+        lib.pulse_engine_source_add_filter.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        lib.pulse_engine_source_add_filter.restype = ctypes.c_int
+        lib.pulse_engine_source_remove_filter.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        lib.pulse_engine_source_remove_filter.restype = ctypes.c_int
+        lib.pulse_engine_source_set_filter_index.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32
+        ]
+        lib.pulse_engine_source_set_filter_index.restype = ctypes.c_int
         lib.pulse_engine_source_set_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         lib.pulse_engine_source_set_name.restype = ctypes.c_int
         lib.pulse_engine_source_update_json.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
@@ -608,6 +655,22 @@ class NativeEngine:
         scene = NativeScene(self, pointer)
         self.scenes.append(scene)
         return scene
+
+    def source_defaults(self, type_id: str) -> dict[str, Any]:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        capacity = 4096
+        while capacity <= 16 * 1024 * 1024:
+            buffer = ctypes.create_string_buffer(capacity)
+            result = self._lib.pulse_engine_source_defaults_json(
+                self._handle, type_id.encode(), buffer, capacity
+            )
+            if result == 0:
+                return json.loads(buffer.value.decode("utf-8"))
+            if result != 6:
+                self._check(result)
+            capacity *= 2
+        raise RuntimeError("Настройки типа источника превышают допустимый размер 16 MiB.")
 
     def load_source_json(self, source_json: str) -> NativeSource:
         if not self._started:
