@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QHBoxLayout, QLabel,
 )
 
-from pulse.engine.audio import TRACK_COUNT, AudioManager
+from pulse.engine.audio_base import TRACK_COUNT, AudioManagerBase
 
 
 def _centered(widget: QWidget) -> QWidget:
@@ -25,7 +25,7 @@ class AdvancedAudioDialog(QDialog):
         f"Дор. {i}" for i in range(1, TRACK_COUNT + 1)
     ]
 
-    def __init__(self, audio: AudioManager, parent=None):
+    def __init__(self, audio: AudioManagerBase, parent=None):
         super().__init__(parent)
         self._audio = audio
         self.setWindowTitle("Расширенные свойства звука")
@@ -61,7 +61,7 @@ class AdvancedAudioDialog(QDialog):
         db.setRange(-100.0, 26.0)
         db.setDecimals(1)
         db.setSingleStep(0.5)
-        db.setValue(max(-100.0, AudioManager.db(entry)))
+        db.setValue(max(-100.0, AudioManagerBase.db(entry)))
         db.setKeyboardTracking(False)
         db.valueChanged.connect(lambda v, e=entry: self._audio.set_db(e, v))
         self.table.setCellWidget(row, 1, db)
