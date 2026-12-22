@@ -282,6 +282,15 @@ class NativeSource:
         self._pointer = pointer
 
     @property
+    def _ptr(self):
+        from pylibobs._ffi import ffi
+        return ffi.cast("obs_source_t *", self._pointer.value) if self._pointer else ffi.NULL
+
+    def get_settings(self):
+        from pylibobs import OBSData
+        return OBSData(self.settings())
+
+    @property
     def name(self) -> str:
         return self.info["name"]
 
@@ -398,7 +407,10 @@ class NativeSource:
         ))
 
     def update(self, settings: dict[str, Any]) -> None:
-        payload = json.dumps(settings, ensure_ascii=False, separators=(",", ":")).encode()
+        if hasattr(settings, "to_json"):
+            payload = settings.to_json().encode("utf-8")
+        else:
+            payload = json.dumps(settings, ensure_ascii=False, separators=(",", ":")).encode()
         self._engine._check(self._engine._lib.pulse_engine_source_update_json(
             self._require(), payload
         ))
@@ -647,6 +659,20 @@ class NativeScene:
                 "locked": bool(locked.value),
             })
         return result
+
+    def item_source(self, item_id: int) -> NativeSource:
+        pointer = ctypes.c_void_p()
+        self._engine._check(self._engine._lib.pulse_engine_scene_get_item_source(
+            self._require(), item_id, ctypes.byref(pointer)
+        ))
+        source = NativeSource(self._engine, pointer)
+        self._engine.sources.append(source)
+        return source
+
+    def force_item_transform(self, item_id: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_scene_force_item_transform(
+            self._require(), item_id
+        ))
 
     def box(self, item_id: int) -> list[tuple[float, float]]:
         values = (ctypes.c_double * 8)()
@@ -1028,6 +1054,14 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_int64, ctypes.c_int32
         ]
         lib.pulse_engine_scene_set_item_order.restype = ctypes.c_int
+        lib.pulse_engine_scene_get_item_source.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_scene_get_item_source.restype = ctypes.c_int
+        lib.pulse_engine_scene_force_item_transform.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64
+        ]
+        lib.pulse_engine_scene_force_item_transform.restype = ctypes.c_int
         lib.pulse_engine_scene_get_item_box.argtypes = [
             ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_double)
         ]
