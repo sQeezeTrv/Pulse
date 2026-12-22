@@ -2395,6 +2395,47 @@ pulse_engine_result_t pulse_engine_scene_set_item_order(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_scene_get_item_source(
+    pulse_scene_t *scene, int64_t item_id, pulse_source_t **out_source)
+{
+    obs_sceneitem_t *item;
+    obs_source_t *source_ref;
+    pulse_source_t *handle;
+    if (scene == NULL || scene->ptr == NULL || out_source == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_source = NULL;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    source_ref = obs_source_get_ref(obs_sceneitem_get_source(item));
+    if (source_ref == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_source_release(source_ref);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = scene->owner;
+    handle->ptr = source_ref;
+    handle->next = scene->owner->sources;
+    scene->owner->sources = handle;
+    *out_source = handle;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_force_item_transform(
+    pulse_scene_t *scene, int64_t item_id)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || scene->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_sceneitem_force_update_transform(item);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_get_item_box(
     const pulse_scene_t *scene, int64_t item_id, double corners_xy[8])
 {
