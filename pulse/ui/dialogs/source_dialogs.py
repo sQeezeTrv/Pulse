@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from pylibobs import Alignment, BoundsType, Filter, Source
+from pulse.engine.obs_types import Alignment, BoundsType
 
 from pulse.engine import catalog
 from pulse.engine.scenes import ItemRef, SceneCollection
@@ -179,8 +179,7 @@ class TransformDialog(QDialog):
             self._scenes.set_transform(self._ref, self._current())
 
     def _reset(self) -> None:
-        from pylibobs import TransformInfo
-        fresh = TransformInfo()
+        fresh = type(self._original)()
         self._fill(fresh)
         self._scenes.set_transform(self._ref, fresh)
 
