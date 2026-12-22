@@ -220,6 +220,41 @@ class PropertiesDialog(QDialog):
             line.textChanged.connect(lambda v, n=name: self._set(n, v))
             return line, description
 
+        if kind in (7, 13):  # OBS_PROPERTY_COLOR / OBS_PROPERTY_COLOR_ALPHA
+            alpha = kind == 13
+            button = QPushButton()
+            state = {"value": int(value or 0)}
+
+            def paint_color():
+                color = obs_to_qcolor(state["value"])
+                button.setText(
+                    color.name(
+                        QColor.NameFormat.HexArgb if alpha
+                        else QColor.NameFormat.HexRgb
+                    ).upper()
+                )
+                foreground = "#000000" if color.lightness() > 140 else "#ffffff"
+                button.setStyleSheet(
+                    f"background:{color.name()}; color:{foreground}; border:1px solid #666;"
+                )
+
+            def choose_color():
+                options = (
+                    QColorDialog.ColorDialogOption.ShowAlphaChannel
+                    if alpha else QColorDialog.ColorDialogOption(0)
+                )
+                color = QColorDialog.getColor(
+                    obs_to_qcolor(state["value"]), self, description, options
+                )
+                if color.isValid():
+                    state["value"] = qcolor_to_obs(color, alpha)
+                    paint_color()
+                    self._set(name, state["value"])
+
+            paint_color()
+            button.clicked.connect(choose_color)
+            return button, description
+
         if kind == 5:  # OBS_PROPERTY_PATH
             box = QWidget()
             layout = QHBoxLayout(box)
