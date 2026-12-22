@@ -1498,7 +1498,12 @@ class NativeEngine:
         if not self._started:
             raise RuntimeError("Движок не запущен.")
         self._check(self._lib.pulse_engine_clear_sources(self._handle))
-        self._invalidate_handles()
+        # Clearing a collection must not invalidate output/encoder/service
+        # handles; those are independent of the scene/source graph.
+        for collection in (self.scenes, self.sources, self.meters, self.faders):
+            for handle in collection:
+                handle._pointer = None
+            collection.clear()
 
     def _invalidate_handles(self) -> None:
         for collection in (
