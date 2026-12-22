@@ -196,7 +196,7 @@ typedef void (*pulse_engine_raw_video_callback_t)(
 
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_add_raw_video_callback(
     pulse_engine_t *engine, uint32_t width, uint32_t height,
-    int32_t format, uint32_t frame_rate_divisor,
+    uint32_t frame_rate_divisor,
     pulse_engine_raw_video_callback_t callback, void *param);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_remove_raw_video_callback(
     pulse_engine_t *engine);
