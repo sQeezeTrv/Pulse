@@ -163,3 +163,38 @@ def test_claim_releases_previous_source_when_channel_key_aliases(monkeypatch):
     assert first.disposed
     assert not second.disposed
     assert len(assigned) == 2
+
+
+def test_ensure_global_releases_source_when_channel_assignment_fails(monkeypatch):
+    manager = make_manager()
+    source = ClaimSource("Desktop")
+    errors = []
+    manager.error.connect(errors.append)
+    monkeypatch.setattr(audio, "unique_name", lambda name: name)
+    monkeypatch.setattr(
+        audio.Source,
+        "create",
+        classmethod(lambda cls, *_args, **_kwargs: source),
+    )
+    monkeypatch.setattr(
+        audio,
+        "get_lib",
+        lambda: SimpleNamespace(
+            obs_set_output_source=lambda *_args: (_ for _ in ()).throw(
+                RuntimeError("simulated libobs assignment failure")
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        audio,
+        "dispose_source",
+        lambda item: setattr(item, "disposed", True),
+    )
+
+    manager._ensure_global(
+        audio.CHANNEL_DESKTOP, True, audio.DESKTOP_TYPE, audio.DESKTOP_NAME, "default"
+    )
+
+    assert manager._globals == {}
+    assert source.disposed
+    assert errors and "Не удалось подключить аудиовход" in errors[0]
