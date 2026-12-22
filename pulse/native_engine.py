@@ -115,6 +115,96 @@ def _native_library_path() -> Path:
     )
 
 
+class NativeEncoder:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_encoder_release(self._pointer)
+            self._pointer = None
+
+
+class NativeService:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_service_release(self._pointer)
+            self._pointer = None
+
+
+class NativeOutput:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    def _require(self) -> ctypes.c_void_p:
+        if not self._pointer or not self._engine.started:
+            raise RuntimeError("Выход больше не действителен.")
+        return self._pointer
+
+    def set_video_encoder(self, encoder: NativeEncoder) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_set_video_encoder(
+            self._require(), encoder._pointer
+        ))
+
+    def set_audio_encoder(self, encoder: NativeEncoder, mixer_index: int = 0) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_set_audio_encoder(
+            self._require(), encoder._pointer, mixer_index
+        ))
+
+    def set_service(self, service: NativeService) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_set_service(
+            self._require(), service._pointer
+        ))
+
+    def set_reconnect(self, retry_count: int, retry_seconds: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_set_reconnect(
+            self._require(), retry_count, retry_seconds
+        ))
+
+    def start(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_start(self._require()))
+
+    def stop(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_stop(self._require()))
+
+    def force_stop(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_output_force_stop(self._require()))
+
+    def stats(self) -> dict[str, Any]:
+        active = ctypes.c_int()
+        reconnecting = ctypes.c_int()
+        total_bytes = ctypes.c_uint64()
+        dropped = ctypes.c_int()
+        total_frames = ctypes.c_int()
+        congestion = ctypes.c_float()
+        error = ctypes.create_string_buffer(2048)
+        self._engine._check(self._engine._lib.pulse_engine_output_get_stats(
+            self._require(), ctypes.byref(active), ctypes.byref(reconnecting),
+            ctypes.byref(total_bytes), ctypes.byref(dropped),
+            ctypes.byref(total_frames), ctypes.byref(congestion), error, len(error),
+        ))
+        return {
+            "active": bool(active.value),
+            "reconnecting": bool(reconnecting.value),
+            "total_bytes": total_bytes.value,
+            "frames_dropped": dropped.value,
+            "total_frames": total_frames.value,
+            "congestion": congestion.value,
+            "last_error": error.value.decode("utf-8", errors="replace"),
+        }
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_output_release(self._pointer)
+            self._pointer = None
+
+
 class NativeAudioMeter:
     def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
         self._engine = engine
@@ -468,6 +558,9 @@ class NativeEngine:
         self.sources: list[NativeSource] = []
         self.meters: list[NativeAudioMeter] = []
         self.faders: list[NativeAudioFader] = []
+        self.outputs: list[NativeOutput] = []
+        self.encoders: list[NativeEncoder] = []
+        self.services: list[NativeService] = []
         self.module_summary: dict[str, int] = {}
 
     def _configure_abi(self) -> None:
@@ -552,6 +645,51 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
         lib.pulse_engine_source_save_json.restype = ctypes.c_int
+        lib.pulse_engine_output_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.pulse_engine_output_create.restype = ctypes.c_int
+        lib.pulse_engine_output_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_encoder_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.c_char_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.pulse_engine_encoder_create.restype = ctypes.c_int
+        lib.pulse_engine_encoder_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_service_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.pulse_engine_service_create.restype = ctypes.c_int
+        lib.pulse_engine_service_release.argtypes = [ctypes.c_void_p]
+        for function in (
+            "pulse_engine_output_set_video_encoder",
+            "pulse_engine_output_set_service",
+        ):
+            getattr(lib, function).argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            getattr(lib, function).restype = ctypes.c_int
+        lib.pulse_engine_output_set_audio_encoder.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32
+        ]
+        lib.pulse_engine_output_set_audio_encoder.restype = ctypes.c_int
+        lib.pulse_engine_output_set_reconnect.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_int
+        ]
+        lib.pulse_engine_output_set_reconnect.restype = ctypes.c_int
+        for function in (
+            "pulse_engine_output_start", "pulse_engine_output_stop",
+            "pulse_engine_output_force_stop",
+        ):
+            getattr(lib, function).argtypes = [ctypes.c_void_p]
+            getattr(lib, function).restype = ctypes.c_int
+        lib.pulse_engine_output_get_stats.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_float),
+            ctypes.c_char_p, ctypes.c_size_t,
+        ]
+        lib.pulse_engine_output_get_stats.restype = ctypes.c_int
         lib.pulse_engine_set_audio_channel.argtypes = [
             ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p
         ]
@@ -816,6 +954,47 @@ class NativeEngine:
         self.scenes.append(scene)
         return scene
 
+    def create_output(
+        self, type_id: str, name: str, settings: dict[str, Any] | None = None
+    ) -> NativeOutput:
+        pointer = ctypes.c_void_p()
+        payload = json.dumps(settings or {}, ensure_ascii=False, separators=(",", ":")).encode()
+        self._check(self._lib.pulse_engine_output_create(
+            self._handle, type_id.encode(), name.encode(), payload, ctypes.byref(pointer)
+        ))
+        output = NativeOutput(self, pointer)
+        self.outputs.append(output)
+        return output
+
+    def create_encoder(
+        self, kind: str, type_id: str, name: str,
+        settings: dict[str, Any] | None = None, mixer_index: int = 0,
+    ) -> NativeEncoder:
+        pointer = ctypes.c_void_p()
+        payload = json.dumps(settings or {}, ensure_ascii=False, separators=(",", ":")).encode()
+        kind_id = 0 if kind == "video" else 1 if kind == "audio" else -1
+        if kind_id < 0:
+            raise ValueError("Тип кодировщика должен быть video или audio.")
+        self._check(self._lib.pulse_engine_encoder_create(
+            self._handle, kind_id, type_id.encode(), name.encode(), payload,
+            mixer_index, ctypes.byref(pointer),
+        ))
+        encoder = NativeEncoder(self, pointer)
+        self.encoders.append(encoder)
+        return encoder
+
+    def create_service(
+        self, type_id: str, name: str, settings: dict[str, Any] | None = None
+    ) -> NativeService:
+        pointer = ctypes.c_void_p()
+        payload = json.dumps(settings or {}, ensure_ascii=False, separators=(",", ":")).encode()
+        self._check(self._lib.pulse_engine_service_create(
+            self._handle, type_id.encode(), name.encode(), payload, ctypes.byref(pointer)
+        ))
+        service = NativeService(self, pointer)
+        self.services.append(service)
+        return service
+
     def set_audio_channel(self, channel: int, source: NativeSource | None) -> None:
         pointer = source._require() if source is not None else None
         if source is not None and source._engine is not self:
@@ -905,10 +1084,19 @@ class NativeEngine:
             meter._pointer = None
         for fader in self.faders:
             fader._pointer = None
+        for output in self.outputs:
+            output._pointer = None
+        for encoder in self.encoders:
+            encoder._pointer = None
+        for service in self.services:
+            service._pointer = None
         self.scenes.clear()
         self.sources.clear()
         self.meters.clear()
         self.faders.clear()
+        self.outputs.clear()
+        self.encoders.clear()
+        self.services.clear()
 
     def __enter__(self) -> "NativeEngine":
         return self
