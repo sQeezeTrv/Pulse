@@ -147,7 +147,7 @@ class PropertiesDialog(QDialog):
                     label = None
                 else:
                     label = QLabel(label_text)
-                    label.setEnabled(prop.enabled)
+                    label.setEnabled(enabled)
                     form.addRow(label, widget)
                 self._fields[field_name] = _Field(prop, widget, label)
             if not self._fields:
