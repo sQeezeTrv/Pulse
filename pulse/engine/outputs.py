@@ -34,6 +34,7 @@ STATE_RECONNECTING = "reconnecting"
 STATE_STOPPING = "stopping"
 
 START_TIMEOUT_SECONDS = 45.0
+STOP_TIMEOUT_SECONDS = 15.0
 
 # формат -> идентификатор muxer'а libobs
 _RECORD_OUTPUTS = {
@@ -125,6 +126,7 @@ class _Job:
     reconnecting: bool = False
     begun_at: float = field(default_factory=time.monotonic)
     active_since: float = 0.0
+    stop_requested_at: float = 0.0
     last_bytes: int = 0
     last_poll: float = 0.0
     kbps: float = 0.0
@@ -302,7 +304,16 @@ class OutputManager(QObject):
         if job is None or job.state == STATE_STOPPING:
             return
         job.state = STATE_STOPPING
-        job.output.stop(wait=False)
+        job.stop_requested_at = time.monotonic()
+        try:
+            job.output.stop(wait=False)
+        except Exception as exc:
+            job.error = f"Ошибка при остановке вывода: {exc}"
+            log.exception("Output.stop failed for %s", kind)
+            try:
+                job.output.force_stop()
+            except Exception:
+                log.exception("Output.force_stop failed for %s", kind)
         self.state_changed.emit(kind, STATE_STOPPING)
 
     def stop_all_blocking(self, timeout: float = 10.0) -> None:
@@ -324,9 +335,7 @@ class OutputManager(QObject):
         now = time.monotonic()
         for kind, job in list(self._jobs.items()):
             if job.stopped_signal:
-                error = job.output.last_error or ""
-                if job.state == STATE_STOPPING:
-                    error = ""
+                error = job.error or job.output.last_error or ""
                 self._finish(job, error)
                 continue
             new_state = job.state
@@ -340,8 +349,19 @@ class OutputManager(QObject):
             if new_state != job.state:
                 job.state = new_state
                 self.state_changed.emit(kind, new_state)
+            if job.state == STATE_STOPPING and job.stop_requested_at:
+                if now - job.stop_requested_at > STOP_TIMEOUT_SECONDS:
+                    try:
+                        job.output.force_stop()
+                    except Exception:
+                        log.exception("force_stop failed after stop timeout for %s", kind)
+                    self._finish(job, job.error or "Превышено время ожидания остановки.")
+                    continue
             if job.state == STATE_STARTING and now - job.begun_at > START_TIMEOUT_SECONDS:
-                job.output.force_stop()
+                try:
+                    job.output.force_stop()
+                except Exception:
+                    log.exception("force_stop failed after start timeout for %s", kind)
                 self._finish(job, "Превышено время ожидания запуска.")
                 continue
             self._update_bitrate(job, now)
