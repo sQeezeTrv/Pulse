@@ -88,3 +88,41 @@ def test_invalid_preview_frame_is_ignored():
 )
 def test_preview_frame_divisor_limits_native_callback_rate(output_fps, preview_fps, expected):
     assert runtime_module._preview_frame_divisor(output_fps, preview_fps) == expected
+
+
+
+def test_apply_preview_fps_reinstalls_callback_without_resetting_video(monkeypatch):
+    runtime = make_runtime()
+    runtime._started = True
+    removed = []
+    installed = []
+    monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: removed.append(True) or True)
+    monkeypatch.setattr(runtime, "_install_preview_callback",
+                        lambda preview_fps=None: installed.append(preview_fps))
+
+    runtime.apply_preview_fps(15)
+
+    assert removed == [True]
+    assert installed == [15]
+
+
+def test_apply_preview_fps_restores_previous_callback_if_new_rate_fails(monkeypatch):
+    runtime = make_runtime()
+    runtime._started = True
+    runtime.config = type("Config", (), {
+        "general": type("General", (), {"preview_fps": 30})()
+    })()
+    installed = []
+
+    def install(preview_fps=None):
+        installed.append(preview_fps)
+        if preview_fps == 15:
+            raise RuntimeError("registration failed")
+
+    monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: True)
+    monkeypatch.setattr(runtime, "_install_preview_callback", install)
+
+    with pytest.raises(RuntimeError, match="registration failed"):
+        runtime.apply_preview_fps(15)
+
+    assert installed == [15, None]
