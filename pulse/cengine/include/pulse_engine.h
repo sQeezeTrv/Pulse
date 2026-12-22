@@ -252,6 +252,7 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_get(
     char *unversioned_id, size_t unversioned_capacity,
     char *display_name, size_t display_name_capacity,
     uint32_t *out_flags);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_clear_program(pulse_engine_t *engine);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_program(
     pulse_scene_t *scene);
 
