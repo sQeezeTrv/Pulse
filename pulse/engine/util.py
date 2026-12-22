@@ -5,12 +5,16 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from pylibobs import OBSData, Source
-from pylibobs._ffi import ffi, get_lib
+def _legacy_bindings():
+    """Импортировать pylibobs только при фактическом вызове legacy-помощника."""
+    from pylibobs import OBSData, Source
+    from pylibobs._ffi import ffi, get_lib
+    return OBSData, Source, ffi, get_lib
 
 
 def name_taken(name: str) -> bool:
     """Есть ли в libobs публичный источник (сцена, вход, переход…) с таким именем."""
+    _, _, ffi, get_lib = _legacy_bindings()
     lib = get_lib()
     ptr = lib.obs_get_source_by_name(name.encode())
     if ptr == ffi.NULL:
@@ -34,6 +38,7 @@ def unique_name(base: str, extra: set[str] | None = None) -> str:
 
 def adopt_borrowed(source: Source) -> Source:
     """Взять сильную ссылку на заимствованный Source (например, item.source)."""
+    _, Source, ffi, get_lib = _legacy_bindings()
     ptr = get_lib().obs_source_get_ref(source._ptr)
     if ptr == ffi.NULL:
         raise RuntimeError("Источник уже уничтожается")
@@ -42,6 +47,7 @@ def adopt_borrowed(source: Source) -> Source:
 
 def drop_ref(source: Source) -> None:
     """Отпустить ссылку БЕЗ obs_source_remove (в отличие от Source.release())."""
+    _, _, ffi, get_lib = _legacy_bindings()
     if source._ptr != ffi.NULL:
         get_lib().obs_source_release(source._ptr)
     source._ptr = ffi.NULL
@@ -51,6 +57,7 @@ def drop_ref(source: Source) -> None:
 def list_filters(source: Source) -> list[Source]:
     """Фильтры источника в порядке применения. Ссылки сильные: после использования
     их нужно отпустить через release_refs(), иначе утечка."""
+    _, Source, ffi, get_lib = _legacy_bindings()
     lib = get_lib()
     result: list[Source] = []
 
@@ -95,4 +102,5 @@ def settings_snapshot(source: Source) -> str:
 
 
 def restore_settings(source: Source, snapshot: str) -> None:
+    OBSData, _, _, _ = _legacy_bindings()
     source.update(OBSData.from_json(snapshot))
