@@ -25,6 +25,7 @@ from pylibobs import (  # noqa: E402  (bootstrap.configure() вызываетс�
     set_nix_platform,
 )
 from pylibobs._ffi import get_lib  # noqa: E402
+from pylibobs._lib import find_libobs  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,37 @@ _SCALE_TYPES = {
     "lanczos": ScaleType.LANCZOS,
     "area": ScaleType.AREA,
 }
+
+# ctypes declarations for libobs' raw-video callback ABI. pylibobs currently
+# wraps obs_add_raw_video_callback(), but not callback2's native FPS divisor.
+class _RawVideoData(ctypes.Structure):
+    _fields_ = [
+        ("data", ctypes.POINTER(ctypes.c_uint8) * 8),
+        ("linesize", ctypes.c_uint32 * 8),
+        ("timestamp", ctypes.c_uint64),
+    ]
+
+
+class _VideoScaleInfo(ctypes.Structure):
+    _fields_ = [
+        ("format", ctypes.c_int),
+        ("width", ctypes.c_uint32),
+        ("height", ctypes.c_uint32),
+        ("range", ctypes.c_int),
+        ("colorspace", ctypes.c_int),
+    ]
+
+
+_RawVideoCallback = ctypes.CFUNCTYPE(
+    None, ctypes.c_void_p, ctypes.POINTER(_RawVideoData)
+)
+
+
+def _preview_frame_divisor(output_fps: int, preview_fps: int) -> int:
+    """Choose a native libobs callback divisor that does not exceed preview FPS."""
+    output_fps = max(1, int(output_fps))
+    preview_fps = max(1, int(preview_fps))
+    return max(1, (output_fps + preview_fps - 1) // preview_fps)
 
 
 @dataclass(frozen=True)
@@ -164,7 +196,8 @@ class ObsRuntime:
 
     def apply_video(self, video: VideoConfig) -> None:
         """Применить новое разрешение/FPS. Вызывать только когда нет активных выводов."""
-        self._remove_preview_callback()
+        if not self._remove_preview_callback():
+            raise RuntimeError("Не удалось отключить предпросмотр перед перенастройкой видео.")
         try:
             self._reset_video(video)
         finally:
@@ -195,17 +228,61 @@ class ObsRuntime:
             self._preview_display_fps = 0.0
             self._preview_mb_s = 0.0
             self._last_frame_received_ns = 0
-        self._callback = add_raw_video_callback(
-            self._on_frame, format=VideoFormat.BGRA, width=width, height=height
-        )
 
-    def _remove_preview_callback(self) -> None:
-        if self._callback is not None:
+        # Apply the FPS limit inside libobs, before it enters the Python callback
+        # and before ctypes copies the frame into a Python bytes object.
+        lib = ctypes.CDLL(find_libobs())
+        add_callback = lib.obs_add_raw_video_callback2
+        remove_callback = lib.obs_remove_raw_video_callback
+        add_callback.argtypes = [
+            ctypes.POINTER(_VideoScaleInfo), ctypes.c_uint32, _RawVideoCallback, ctypes.c_void_p
+        ]
+        add_callback.restype = None
+        remove_callback.argtypes = [_RawVideoCallback, ctypes.c_void_p]
+        remove_callback.restype = None
+
+        conversion = _VideoScaleInfo(int(VideoFormat.BGRA), width, height, 0, 0)
+
+        def on_raw_frame(_param, frame_ptr) -> None:
             try:
-                remove_raw_video_callback(self._callback)
+                raw_frame = frame_ptr.contents
+                stride = int(raw_frame.linesize[0])
+                data_ptr = raw_frame.data[0]
+                if not data_ptr or stride < width * 4:
+                    return
+                raw = ctypes.string_at(data_ptr, stride * height)
+                self._on_frame(
+                    [raw], [int(value) for value in raw_frame.linesize],
+                    width, height, int(VideoFormat.BGRA), int(raw_frame.timestamp),
+                )
             except Exception:
-                log.debug("remove_raw_video_callback failed", exc_info=True)
+                log.exception("Ошибка получения кадра предпросмотра из libobs")
+
+        callback = _RawVideoCallback(on_raw_frame)
+        self._callback = (lib, callback, conversion)
+        try:
+            divisor = _preview_frame_divisor(self.config.video.fps, self.config.general.preview_fps)
+            add_callback(ctypes.byref(conversion), divisor, callback, None)
+            log.info(
+                "Предпросмотр libobs: %sx%s, целевая частота %s FPS, делитель %s",
+                width, height, self.config.general.preview_fps, divisor,
+            )
+        except Exception:
             self._callback = None
+            raise
+
+    def _remove_preview_callback(self) -> bool:
+        if self._callback is None:
+            return True
+        lib, callback, _conversion = self._callback
+        try:
+            lib.obs_remove_raw_video_callback(callback, None)
+        except Exception:
+            # Keep the ctypes callback alive: libobs may still hold its pointer.
+            log.exception("Не удалось отключить raw video callback libobs")
+            return False
+        self._callback = None
+        return True
 
     def _on_frame(self, planes, linesizes, width, height, _fmt, timestamp_ns) -> None:
         # Вызывается из видеопотока libobs: только запоминаем последний кадр.
