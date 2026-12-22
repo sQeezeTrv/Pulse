@@ -291,7 +291,11 @@ _glib = None
 
 def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 4.0) -> int:
     global _glib
+    previous = _runtime_base._glib
     _runtime_base._glib = _glib
-    result = _runtime_base.pump_glib_events(max_iterations, time_budget_ms)
-    _glib = _runtime_base._glib
-    return result
+    try:
+        result = _runtime_base.pump_glib_events(max_iterations, time_budget_ms)
+        _glib = _runtime_base._glib
+        return result
+    finally:
+        _runtime_base._glib = previous
