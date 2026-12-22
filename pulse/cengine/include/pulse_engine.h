@@ -25,6 +25,9 @@ typedef struct pulse_scene pulse_scene_t;
 typedef struct pulse_source pulse_source_t;
 typedef struct pulse_audio_meter pulse_audio_meter_t;
 typedef struct pulse_audio_fader pulse_audio_fader_t;
+typedef struct pulse_output pulse_output_t;
+typedef struct pulse_encoder pulse_encoder_t;
+typedef struct pulse_service pulse_service_t;
 
 typedef enum pulse_engine_result {
     PULSE_ENGINE_OK = 0,
@@ -56,6 +59,11 @@ typedef enum pulse_engine_scale_type {
 } pulse_engine_scale_type_t;
 
 #define PULSE_ENGINE_MAX_AUDIO_CHANNELS 8u
+
+typedef enum pulse_engine_encoder_kind {
+    PULSE_ENGINE_ENCODER_VIDEO = 0,
+    PULSE_ENGINE_ENCODER_AUDIO = 1
+} pulse_engine_encoder_kind_t;
 
 typedef enum pulse_engine_fader_type {
     PULSE_ENGINE_FADER_CUBIC = 0,
@@ -275,6 +283,36 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_load_json(
     pulse_engine_t *engine, const char *source_json, pulse_source_t **out_source);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_save_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_create(
+    pulse_engine_t *engine, const char *type_id, const char *name,
+    const char *settings_json, pulse_output_t **out_output);
+PULSE_ENGINE_API void pulse_engine_output_release(pulse_output_t *output);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_encoder_create(
+    pulse_engine_t *engine, pulse_engine_encoder_kind_t kind,
+    const char *type_id, const char *name, const char *settings_json,
+    uint32_t mixer_index, pulse_encoder_t **out_encoder);
+PULSE_ENGINE_API void pulse_engine_encoder_release(pulse_encoder_t *encoder);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_service_create(
+    pulse_engine_t *engine, const char *type_id, const char *name,
+    const char *settings_json, pulse_service_t **out_service);
+PULSE_ENGINE_API void pulse_engine_service_release(pulse_service_t *service);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_set_video_encoder(
+    pulse_output_t *output, pulse_encoder_t *encoder);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_set_audio_encoder(
+    pulse_output_t *output, pulse_encoder_t *encoder, uint32_t mixer_index);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_set_service(
+    pulse_output_t *output, pulse_service_t *service);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_set_reconnect(
+    pulse_output_t *output, int retry_count, int retry_seconds);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_start(pulse_output_t *output);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_stop(pulse_output_t *output);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_force_stop(pulse_output_t *output);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_get_stats(
+    pulse_output_t *output, int *out_active, int *out_reconnecting,
+    uint64_t *out_total_bytes, int *out_frames_dropped,
+    int *out_total_frames, float *out_congestion,
+    char *last_error, size_t last_error_capacity);
+
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_set_audio_channel(
     pulse_engine_t *engine, uint32_t channel, pulse_source_t *source);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_muted(
