@@ -600,19 +600,18 @@ static void raw_video_callback(void *param, struct video_data *frame)
 
 pulse_engine_result_t pulse_engine_add_raw_video_callback(
     pulse_engine_t *engine, uint32_t width, uint32_t height,
-    int32_t format, uint32_t frame_rate_divisor,
+    uint32_t frame_rate_divisor,
     pulse_engine_raw_video_callback_t callback, void *param)
 {
     if (engine == NULL || callback == NULL || width == 0 || height == 0 ||
-        frame_rate_divisor == 0 || format <= VIDEO_FORMAT_NONE ||
-        format > VIDEO_FORMAT_R10L)
+        frame_rate_divisor == 0)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
     if (engine->raw_video_callback_registered)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
 
-    engine->raw_video_conversion.format = (enum video_format)format;
+    engine->raw_video_conversion.format = VIDEO_FORMAT_BGRA;
     engine->raw_video_conversion.width = width;
     engine->raw_video_conversion.height = height;
     engine->raw_video_conversion.range = VIDEO_RANGE_FULL;
