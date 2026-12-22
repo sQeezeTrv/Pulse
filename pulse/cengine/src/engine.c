@@ -740,6 +740,49 @@ pulse_engine_result_t pulse_engine_source_defaults_json(
     return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
 }
 
+pulse_engine_result_t pulse_engine_transition_set_source(
+    pulse_source_t *transition, pulse_scene_t *scene)
+{
+    if (transition == NULL || scene == NULL || transition->ptr == NULL ||
+        scene->ptr == NULL || transition->owner != scene->owner ||
+        obs_source_get_type(transition->ptr) != OBS_SOURCE_TYPE_TRANSITION)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_transition_set(transition->ptr, obs_scene_get_source(scene->ptr));
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_transition_start(
+    pulse_source_t *transition, pulse_scene_t *scene, uint32_t duration_ms)
+{
+    if (transition == NULL || scene == NULL || transition->ptr == NULL ||
+        scene->ptr == NULL || transition->owner != scene->owner ||
+        obs_source_get_type(transition->ptr) != OBS_SOURCE_TYPE_TRANSITION)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    return obs_transition_start(
+        transition->ptr, OBS_TRANSITION_MODE_AUTO, duration_ms,
+        obs_scene_get_source(scene->ptr)
+    ) ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_STARTUP_FAILED;
+}
+
+pulse_engine_result_t pulse_engine_transition_set_size(
+    pulse_source_t *transition, uint32_t width, uint32_t height)
+{
+    if (transition == NULL || transition->ptr == NULL || width == 0 || height == 0 ||
+        obs_source_get_type(transition->ptr) != OBS_SOURCE_TYPE_TRANSITION)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_transition_set_size(transition->ptr, width, height);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_transition_set_program(pulse_source_t *transition)
+{
+    if (transition == NULL || transition->ptr == NULL ||
+        obs_source_get_type(transition->ptr) != OBS_SOURCE_TYPE_TRANSITION)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_set_output_source(0, transition->ptr);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_add_filter(
     pulse_source_t *source, pulse_source_t *filter)
 {
