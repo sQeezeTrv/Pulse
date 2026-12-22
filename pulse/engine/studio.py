@@ -236,19 +236,24 @@ class Studio(QObject):
         if not name or self.collection_path(name).exists():
             self.error.emit("Коллекция с таким именем уже существует или имя пустое.")
             return False
-        self.save_collection()
-        self.collection_name = name
-        self._loading = True
+        previous_name = self.collection_name
         try:
-            self.audio.clear_globals()
-            self.scenes.clear()
-            self.scenes.create_scene(DEFAULT_SCENE_NAME)
-            self.audio.ensure_defaults()
-        finally:
-            self._loading = False
-        self.config.ui.last_collection = name
-        self.save_collection()
-        self.collection_changed.emit()
+            self.save_collection()
+            # A missing collection file means _open_collection creates a fresh
+            # default scene, while retaining its normal rollback guarantees.
+            self._open_collection(name)
+            self.save_collection()
+        except Exception as exc:
+            if self.collection_name != previous_name:
+                try:
+                    self._open_collection(previous_name)
+                except Exception:
+                    log.exception(
+                        "Не удалось вернуться к коллекции «%s» после ошибки создания «%s»",
+                        previous_name, name,
+                    )
+            self.error.emit(f"Не удалось создать коллекцию «{name}»: {exc}")
+            return False
         return True
 
     def delete_collection(self, name: str) -> bool:
@@ -275,8 +280,17 @@ class Studio(QObject):
             self.error.emit("Файл не похож на коллекцию сцен Pulse.")
             return False
         name = self._free_collection_name(source.stem)
-        atomic_write_text(self.collection_path(name), json.dumps(data, ensure_ascii=False, indent=1))
-        self.switch_collection(name)
+        target = self.collection_path(name)
+        try:
+            atomic_write_text(target, json.dumps(data, ensure_ascii=False, indent=1))
+            self.switch_collection(name)
+        except Exception as exc:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                log.exception("Не удалось удалить неудачно импортированную коллекцию %s", target)
+            self.error.emit(f"Не удалось импортировать коллекцию: {exc}")
+            return False
         return True
 
     def _free_collection_name(self, base: str) -> str:
