@@ -63,7 +63,13 @@ class Studio(QObject):
                 )
             else:
                 self.scenes = SceneCollection(self.runtime.canvas_size, self)
-            self.audio = AudioManager(self.scenes, self.config.audio, self)
+            if getattr(self.runtime, "native", None) is not None:
+                from pulse.engine.native_audio import NativeAudioManager
+                self.audio = NativeAudioManager(
+                    self.scenes, self.config.audio, self.runtime.native, self
+                )
+            else:
+                self.audio = AudioManager(self.scenes, self.config.audio, self)
             self.outputs = OutputManager(self.config, self)
             for emitter in (self.scenes, self.audio, self.outputs):
                 emitter.error.connect(self.error)
