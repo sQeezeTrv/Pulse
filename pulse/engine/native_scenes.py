@@ -29,9 +29,9 @@ class NativeTransform:
     alignment: int = 0
     bounds_type: int = int(BoundsType.NONE)
     bounds_alignment: int = 0
-    bounds_crop: bool = False
+    crop_to_bounds: bool = False
     bounds: tuple[float, float] = (0.0, 0.0)
-    crop: tuple[int, int, int, int] = (0, 0, 0, 0)
+    bounds_crop: tuple[int, int, int, int] = (0, 0, 0, 0)
 
 
 class NativeSceneItem:
@@ -57,9 +57,9 @@ class NativeSceneItem:
             alignment=int(raw["alignment"]),
             bounds_type=int(raw["bounds_type"]),
             bounds_alignment=int(raw["bounds_alignment"]),
-            bounds_crop=bool(raw["bounds_crop"]),
+            crop_to_bounds=bool(raw["bounds_crop"]),
             bounds=(float(raw["bounds_width"]), float(raw["bounds_height"])),
-            crop=(
+            bounds_crop=(
                 int(raw["crop_left"]), int(raw["crop_top"]),
                 int(raw["crop_right"]), int(raw["crop_bottom"]),
             ),
@@ -75,13 +75,13 @@ class NativeSceneItem:
             "alignment": transform.alignment,
             "bounds_type": transform.bounds_type,
             "bounds_alignment": transform.bounds_alignment,
-            "bounds_crop": int(transform.bounds_crop),
+            "bounds_crop": int(transform.crop_to_bounds),
             "bounds_width": transform.bounds[0],
             "bounds_height": transform.bounds[1],
-            "crop_left": transform.crop[0],
-            "crop_top": transform.crop[1],
-            "crop_right": transform.crop[2],
-            "crop_bottom": transform.crop[3],
+            "crop_left": transform.bounds_crop[0],
+            "crop_top": transform.bounds_crop[1],
+            "crop_right": transform.bounds_crop[2],
+            "crop_bottom": transform.bounds_crop[3],
         })
 
     def force_update_transform(self) -> None:
