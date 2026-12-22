@@ -39,7 +39,14 @@ class FakeTool:
 
 
 def make_manager():
-    return audio.AudioManager(DummyScenes(), SimpleNamespace(peak_type="sample"))
+    return audio.AudioManager(
+        DummyScenes(),
+        SimpleNamespace(
+            peak_type="sample", desktop_audio=True, desktop_device="default",
+            mic_audio=True, mic_device="default", monitoring_device_name="",
+            monitoring_device_id="default",
+        ),
+    )
 
 
 def test_meter_is_released_when_attach_fails(monkeypatch):
