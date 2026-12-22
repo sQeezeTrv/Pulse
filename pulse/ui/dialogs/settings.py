@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from pulse import APP_NAME, __version__
 from pulse.config import AppConfig, DEFAULT_HOTKEYS, EncoderConfig, VideoConfig
-from pulse.engine.audio import DESKTOP_TYPE, MIC_TYPE, AudioManager
+from pulse.engine.audio_base import DESKTOP_TYPE, MIC_TYPE
 from pulse.engine.outputs import STREAM_PRESETS, list_encoders, rate_controls
 from pulse.engine.studio import Studio
 from pulse.ui import theme
@@ -48,10 +48,14 @@ def _form(group_title: str | None = None) -> tuple[QWidget, QFormLayout]:
 # ----------------------------------------------------------------------
 
 class EncoderEditor(QGroupBox):
-    def __init__(self, title: str, cfg: EncoderConfig, parent=None, *, allow_auto: bool = False):
+    def __init__(
+        self, title: str, cfg: EncoderConfig, parent=None, *,
+        allow_auto: bool = False, engine=None,
+    ):
         super().__init__(title, parent)
         self._cfg = cfg
         self._allow_auto = allow_auto
+        self._engine = engine
         form = QFormLayout(self)
         form.setVerticalSpacing(10)
         form.setHorizontalSpacing(16)
@@ -59,7 +63,20 @@ class EncoderEditor(QGroupBox):
         self.video_encoder = QComboBox()
         if self._allow_auto:
             self.video_encoder.addItem("Авто (аппаратный H.264, если доступен; иначе x264)", "auto")
-        for encoder_id, name in list_encoders(video=True):
+        if engine is None:
+            video_encoders = list_encoders(video=True)
+            audio_encoders = list_encoders(video=False)
+        else:
+            catalog = engine.catalog("encoder")
+            video_encoders = [
+                (item["id"], item["name"]) for item in catalog
+                if int(item["flags"]) == 1
+            ]
+            audio_encoders = [
+                (item["id"], item["name"]) for item in catalog
+                if int(item["flags"]) == 0
+            ]
+        for encoder_id, name in video_encoders:
             self.video_encoder.addItem(name, encoder_id)
         self._select(self.video_encoder, cfg.video_encoder)
         self.rate_control = QComboBox()
@@ -78,7 +95,7 @@ class EncoderEditor(QGroupBox):
         self.extra = QLineEdit()
         self.extra.setPlaceholderText("например: bframes=2 scenecut=0")
         self.audio_encoder = QComboBox()
-        for encoder_id, name in list_encoders(video=False):
+        for encoder_id, name in audio_encoders:
             self.audio_encoder.addItem(name, encoder_id)
         self._select(self.audio_encoder, cfg.audio_encoder)
         self.audio_bitrate = QComboBox()
@@ -211,7 +228,7 @@ class GeneralPage(QWidget):
 
 
 class StreamPage(QWidget):
-    def __init__(self, cfg: AppConfig):
+    def __init__(self, cfg: AppConfig, engine=None):
         super().__init__()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 16, 18, 16)
@@ -251,7 +268,10 @@ class StreamPage(QWidget):
         rform.addRow("Максимум попыток", self.retries)
         outer.addWidget(reconnect_box)
 
-        self.encoder = EncoderEditor("Кодирование трансляции", cfg.stream.encoder, allow_auto=True)
+        self.encoder = EncoderEditor(
+            "Кодирование трансляции", cfg.stream.encoder,
+            allow_auto=True, engine=engine,
+        )
         outer.addWidget(self.encoder)
         outer.addStretch(1)
 
@@ -272,7 +292,7 @@ class StreamPage(QWidget):
 
 
 class RecordPage(QWidget):
-    def __init__(self, cfg: AppConfig):
+    def __init__(self, cfg: AppConfig, engine=None):
         super().__init__()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 16, 18, 16)
@@ -302,7 +322,9 @@ class RecordPage(QWidget):
         hint.setWordWrap(True)
         form.addRow(hint)
         outer.addWidget(box)
-        self.encoder = EncoderEditor("Кодирование записи", cfg.record.encoder)
+        self.encoder = EncoderEditor(
+            "Кодирование записи", cfg.record.encoder, engine=engine,
+        )
         outer.addWidget(self.encoder)
         outer.addStretch(1)
         self._update_example()
@@ -328,9 +350,18 @@ class RecordPage(QWidget):
 
 
 class AudioPage(QWidget):
-    def __init__(self, cfg: AppConfig):
+    def __init__(self, cfg: AppConfig, engine=None):
         super().__init__()
-        from pylibobs import audio_monitoring_available, enum_audio_monitoring_devices
+        if engine is None:
+            from pylibobs import audio_monitoring_available, enum_audio_monitoring_devices
+
+            monitoring_available = audio_monitoring_available
+            monitoring_devices = lambda: [
+                (device.name, device.id) for device in enum_audio_monitoring_devices()
+            ]
+        else:
+            monitoring_available = engine.audio_monitoring_available
+            monitoring_devices = engine.audio_monitoring_devices
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 16, 18, 16)
         general, form = _form("Общие")
@@ -353,11 +384,11 @@ class AudioPage(QWidget):
         self.desktop_on = QCheckBox("Звук рабочего стола")
         self.desktop_on.setChecked(cfg.audio.desktop_audio)
         self.desktop_dev = QComboBox()
-        self._fill_devices(self.desktop_dev, DESKTOP_TYPE, cfg.audio.desktop_device)
+        self._fill_devices(self.desktop_dev, DESKTOP_TYPE, cfg.audio.desktop_device, engine)
         self.mic_on = QCheckBox("Микрофон")
         self.mic_on.setChecked(cfg.audio.mic_audio)
         self.mic_dev = QComboBox()
-        self._fill_devices(self.mic_dev, MIC_TYPE, cfg.audio.mic_device)
+        self._fill_devices(self.mic_dev, MIC_TYPE, cfg.audio.mic_device, engine)
         dform.addRow(self.desktop_on, self.desktop_dev)
         dform.addRow(self.mic_on, self.mic_dev)
         outer.addWidget(devices)
@@ -365,9 +396,9 @@ class AudioPage(QWidget):
         monitor, mform = _form("Мониторинг и индикаторы")
         self.monitor_dev = QComboBox()
         self.monitor_dev.addItem("По умолчанию", ("", "default"))
-        if audio_monitoring_available():
-            for device in enum_audio_monitoring_devices():
-                self.monitor_dev.addItem(device.name, (device.name, device.id))
+        if monitoring_available():
+            for name, device_id in monitoring_devices():
+                self.monitor_dev.addItem(name, (name, device_id))
         for i in range(self.monitor_dev.count()):
             if self.monitor_dev.itemData(i)[1] == cfg.audio.monitoring_device_id:
                 self.monitor_dev.setCurrentIndex(i)
@@ -391,9 +422,15 @@ class AudioPage(QWidget):
         outer.addStretch(1)
 
     @staticmethod
-    def _fill_devices(combo: QComboBox, type_id: str, current: str) -> None:
+    def _fill_devices(combo: QComboBox, type_id: str, current: str, engine=None) -> None:
         combo.addItem("По умолчанию", "default")
-        for name, device_id in AudioManager.input_devices(type_id):
+        if engine is None:
+            from pulse.engine.audio import AudioManager
+
+            devices = AudioManager.input_devices(type_id)
+        else:
+            devices = engine.input_devices(type_id)
+        for name, device_id in devices:
             if device_id != "default":
                 combo.addItem(name, device_id)
         index = combo.findData(current)
@@ -566,11 +603,12 @@ class SettingsDialog(QDialog):
         root.addLayout(body, 1)
 
         busy = studio.outputs.is_busy()
+        native_engine = getattr(studio.runtime, "native", None)
         self._pages: list[tuple[str, str, QWidget]] = [
             ("Общие", "mdi6.tune-variant", GeneralPage(self._working)),
-            ("Трансляция", "mdi6.broadcast", StreamPage(self._working)),
-            ("Запись", "mdi6.record-rec", RecordPage(self._working)),
-            ("Звук", "mdi6.volume-high", AudioPage(self._working)),
+            ("Трансляция", "mdi6.broadcast", StreamPage(self._working, native_engine)),
+            ("Запись", "mdi6.record-rec", RecordPage(self._working, native_engine)),
+            ("Звук", "mdi6.volume-high", AudioPage(self._working, native_engine)),
             ("Видео", "mdi6.monitor-screenshot", VideoPage(self._working, busy)),
             ("Горячие клавиши", "mdi6.keyboard-outline", HotkeysPage(self._working)),
             ("О программе", "mdi6.information-outline", AboutPage(studio)),
