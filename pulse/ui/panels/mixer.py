@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from pulse.engine import catalog
-from pulse.engine.audio import AudioEntry, AudioManager
+from pulse.engine.audio_base import AudioEntry, AudioManagerBase
 from pulse.ui import theme
 from pulse.ui.dialogs.audio_dialogs import AdvancedAudioDialog
 from pulse.ui.dialogs.properties import edit_source_properties
@@ -29,7 +29,7 @@ def _flat_button(icon_name: str, tooltip: str, checkable: bool = False) -> QTool
 
 
 class MixerStrip(QFrame):
-    def __init__(self, audio: AudioManager, entry: AudioEntry, parent=None):
+    def __init__(self, audio: AudioManagerBase, entry: AudioEntry, parent=None):
         super().__init__(parent)
         self.setObjectName("Strip")
         self._audio = audio
@@ -64,7 +64,7 @@ class MixerStrip(QFrame):
         self.fader = QSlider(Qt.Orientation.Horizontal)
         self.fader.setObjectName("Fader")
         self.fader.setRange(0, FADER_STEPS)
-        self.fader.setValue(round(AudioManager.deflection(entry) * FADER_STEPS))
+        self.fader.setValue(round(AudioManagerBase.deflection(entry) * FADER_STEPS))
         self.fader.valueChanged.connect(self._fader_changed)
         layout.addWidget(self.fader)
         self.retheme()
@@ -80,7 +80,7 @@ class MixerStrip(QFrame):
         self._update_db()
 
     def _update_db(self) -> None:
-        db = AudioManager.db(self.entry)
+        db = AudioManagerBase.db(self.entry)
         self.db_label.setText("−∞ дБ" if db <= -99 else f"{db:+.1f} дБ")
 
     def _mute_toggled(self, muted: bool) -> None:
