@@ -84,7 +84,13 @@ def icon_for(type_id: str) -> str:
     return DEFAULT_ICON
 
 
-def output_flags(type_id: str) -> int:
+def output_flags(type_id: str, engine=None) -> int:
+    """Return source output flags, using the native engine when supplied."""
+    if engine is not None:
+        for item in engine.catalog("filter") + engine.catalog("input") + engine.catalog("transition"):
+            if item["id"] == type_id:
+                return int(item["flags"])
+        return 0
     *_, get_lib = _legacy_bindings()
     return int(get_lib().obs_get_source_output_flags(type_id.encode()))
 
@@ -138,19 +144,32 @@ def list_input_types() -> list[SourceType]:
     return result
 
 
-def list_filter_types(audio: bool | None = None) -> list[tuple[str, str]]:
-    """Фильтры (id, отображаемое имя). audio=True — только звуковые, False — только видео."""
-    enum_filter_types, _, _, get_source_display_name, _ = _legacy_bindings()
-    result = []
-    for type_id in enum_filter_types():
-        flags = output_flags(type_id)
-        if flags & (FLAG_DEPRECATED | FLAG_CAP_DISABLED):
-            continue
-        if audio is True and not flags & FLAG_AUDIO:
-            continue
-        if audio is False and not flags & FLAG_VIDEO:
-            continue
-        result.append((type_id, get_source_display_name(type_id) or type_id))
+def list_filter_types(audio: bool | None = None, engine=None) -> list[tuple[str, str]]:
+    """Фильтры (id, имя); engine включает перечисление через нативный API."""
+    if engine is not None:
+        entries = engine.catalog("filter")
+        result = []
+        for item in entries:
+            type_id, name, flags = item["id"], item["name"], int(item["flags"])
+            if flags & (FLAG_DEPRECATED | FLAG_CAP_DISABLED):
+                continue
+            if audio is True and not flags & FLAG_AUDIO:
+                continue
+            if audio is False and not flags & FLAG_VIDEO:
+                continue
+            result.append((type_id, name))
+    else:
+        enum_filter_types, _, _, get_source_display_name, _ = _legacy_bindings()
+        result = []
+        for type_id in enum_filter_types():
+            flags = output_flags(type_id)
+            if flags & (FLAG_DEPRECATED | FLAG_CAP_DISABLED):
+                continue
+            if audio is True and not flags & FLAG_AUDIO:
+                continue
+            if audio is False and not flags & FLAG_VIDEO:
+                continue
+            result.append((type_id, get_source_display_name(type_id) or type_id))
     # оставляем только последнюю версию каждого фильтра
     latest: dict[str, tuple[str, str]] = {}
     for type_id, name in result:
@@ -160,12 +179,15 @@ def list_filter_types(audio: bool | None = None) -> list[tuple[str, str]]:
     return sorted(latest.values(), key=lambda pair: pair[1].lower())
 
 
-def list_transition_types() -> list[tuple[str, str]]:
+def list_transition_types(engine=None) -> list[tuple[str, str]]:
+    """Переходы через native catalog либо legacy bindings."""
+    if engine is not None:
+        return [(item["id"], item["name"]) for item in engine.catalog("transition")]
     _, _, enum_transition_types, get_source_display_name, _ = _legacy_bindings()
-    result = []
-    for type_id in enum_transition_types():
-        result.append((type_id, get_source_display_name(type_id) or type_id))
-    return result
+    return [
+        (type_id, get_source_display_name(type_id) or type_id)
+        for type_id in enum_transition_types()
+    ]
 
 
 def source_has_audio(flags: int) -> bool:
