@@ -10,15 +10,15 @@ import logging
 import ctypes
 import time
 
-from pulse.engine.runtime import (
-    ObsRuntime, RuntimeStats, PreviewBridge, VideoFormat, _preview_frame_divisor,
+from pulse.engine.runtime_base import (
+    PreviewRuntimeBase, RuntimeStats, PreviewBridge, _preview_frame_divisor,
 )
 from pulse.native_engine import NativeEngine
 
 log = logging.getLogger(__name__)
 
 
-class NativeObsRuntime(ObsRuntime):
+class NativeObsRuntime(PreviewRuntimeBase):
     """Use C Engine for libobs lifecycle while retaining the existing preview bridge."""
 
     def __init__(self, config):
@@ -122,7 +122,7 @@ class NativeObsRuntime(ObsRuntime):
         param = bridge.param_address()
         try:
             self.native.add_raw_video_callback(
-                width, height, int(VideoFormat.BGRA), divisor, callback, param
+                width, height, divisor, callback, param
             )
         except Exception:
             del callback
