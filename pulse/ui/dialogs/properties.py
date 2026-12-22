@@ -759,11 +759,15 @@ class PropertiesDialog(QDialog):
 
     def _click_button(self, name: str) -> None:
         self._flush()
-        ptr = self._property_ptr(name)
-        if ptr is None:
-            return
-        if get_lib().obs_property_button_clicked(ptr, self._source._ptr):
-            self._rebuild()
+        if self._native:
+            if self._source.click_property_button(name):
+                self._rebuild()
+        else:
+            ptr = self._property_ptr(name)
+            if ptr is None:
+                return
+            if get_lib().obs_property_button_clicked(ptr, self._source._ptr):
+                self._rebuild()
         self._notify()
 
     # ------------------------------------------------------------------
