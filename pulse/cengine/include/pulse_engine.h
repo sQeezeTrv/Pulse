@@ -260,6 +260,9 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_create(
 PULSE_ENGINE_API void pulse_engine_scene_release(pulse_scene_t *scene);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_remove(pulse_scene_t *scene);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_clear(pulse_scene_t *scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_info(
+    const pulse_scene_t *scene, char *name, size_t name_capacity,
+    char *uuid, size_t uuid_capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_name(
     const pulse_scene_t *scene, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_create(
