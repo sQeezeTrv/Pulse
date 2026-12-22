@@ -87,12 +87,22 @@ class AudioManager(QObject):
         """Забрать загруженные из проекта входы, назначенные глобальным каналам."""
         by_name = {source.name: source for source in leftovers}
         for raw_channel, name in channel_map.items():
+            try:
+                channel = int(raw_channel)
+            except (TypeError, ValueError):
+                log.warning("Пропущен аудиоканал с некорректным номером: %r", raw_channel)
+                continue
+            if not isinstance(name, str):
+                log.warning("Пропущено имя источника для аудиоканала %s", channel)
+                continue
             source = by_name.pop(name, None)
             if source is None:
                 continue
-            channel = int(raw_channel)
+            previous = self._globals.get(channel)
             self._globals[channel] = source
             get_lib().obs_set_output_source(channel, source._ptr)
+            if previous is not None:
+                dispose_source(previous)
         for source in by_name.values():
             dispose_source(source)
 
