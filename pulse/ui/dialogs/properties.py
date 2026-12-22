@@ -220,6 +220,55 @@ class PropertiesDialog(QDialog):
             line.textChanged.connect(lambda v, n=name: self._set(n, v))
             return line, description
 
+        if kind == 9:  # OBS_PROPERTY_FONT
+            state = dict(value) if isinstance(value, dict) else {}
+            button = QPushButton()
+
+            def paint_font():
+                face = state.get("face") or "Sans Serif"
+                button.setText(f"{face}, {state.get('size', 36)} pt")
+
+            def choose_font():
+                flags = int(state.get("flags", 0))
+                start_font = QFont(
+                    state.get("face") or "Sans Serif",
+                    int(state.get("size", 36)),
+                )
+                start_font.setBold(bool(flags & FONT_FLAGS["bold"]))
+                start_font.setItalic(bool(flags & FONT_FLAGS["italic"]))
+                start_font.setUnderline(bool(flags & FONT_FLAGS["underline"]))
+                start_font.setStrikeOut(bool(flags & FONT_FLAGS["strikeout"]))
+                accepted, selected_font = QFontDialog.getFont(
+                    start_font, self, description
+                )
+                if not accepted:
+                    return
+                new_flags = (
+                    (FONT_FLAGS["bold"] if selected_font.bold() else 0)
+                    | (FONT_FLAGS["italic"] if selected_font.italic() else 0)
+                    | (FONT_FLAGS["underline"] if selected_font.underline() else 0)
+                    | (FONT_FLAGS["strikeout"] if selected_font.strikeOut() else 0)
+                )
+                style = " ".join(filter(None, [
+                    "Bold" if selected_font.bold() else "",
+                    "Italic" if selected_font.italic() else "",
+                ])) or "Regular"
+                state.update({
+                    "face": selected_font.family(),
+                    "size": selected_font.pointSize() if selected_font.pointSize() > 0 else 36,
+                    "style": style,
+                    "flags": new_flags,
+                })
+                paint_font()
+                self._set(
+                    name,
+                    {key: state[key] for key in ("face", "size", "style", "flags")},
+                )
+
+            paint_font()
+            button.clicked.connect(choose_font)
+            return button, description
+
         if kind in (7, 13):  # OBS_PROPERTY_COLOR / OBS_PROPERTY_COLOR_ALPHA
             alpha = kind == 13
             button = QPushButton()
