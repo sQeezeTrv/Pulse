@@ -27,6 +27,8 @@ def make_runtime():
 
     runtime._lock = threading.Lock()
     runtime._frame = None
+    runtime._bridge = None
+    runtime._preview_frame_bytes = 0
     runtime._preview_frames_total = 0
     runtime._preview_stats_frames = 0
     runtime._preview_stats_at = 1.0
@@ -62,6 +64,7 @@ def test_preview_keeps_only_latest_frame_and_counts_received_frames(monkeypatch)
     assert stats.preview_age_ms == 0.0
     assert stats.fps == 60.0
     assert stats.lagged_frames == 3
+    assert stats.preview_dropped == 0
 
 
 def test_invalid_preview_frame_is_ignored():
