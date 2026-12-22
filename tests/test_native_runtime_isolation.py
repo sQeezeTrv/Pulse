@@ -3,6 +3,7 @@
 import ctypes
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pulse.engine.native_runtime as native_runtime
@@ -19,6 +20,7 @@ def test_native_runtime_import_does_not_load_pylibobs():
         check=False,
         capture_output=True,
         text=True,
+        cwd=Path(__file__).resolve().parents[1],
     )
     assert result.returncode == 0, result.stderr
 
