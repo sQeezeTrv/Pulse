@@ -700,6 +700,21 @@ def _load_sources(sources_json: list) -> tuple[list[Scene], list[Source]]:
 
     try:
         lib.obs_load_sources(array._ptr, on_source, ffi.NULL)
+    except BaseException:
+        # obs_load_sources may invoke the callback several times before it
+        # fails. Those callbacks already acquired owned references, so release
+        # every wrapper accumulated so far before propagating the failure.
+        for scene in scenes:
+            try:
+                scene.release()
+            except Exception:
+                log.exception("Не удалось освободить частично загруженную сцену")
+        for source in inputs:
+            try:
+                dispose_source(source)
+            except Exception:
+                log.exception("Не удалось освободить частично загруженный источник")
+        raise
     finally:
         array.release()
     return scenes, inputs
