@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from pulse.engine.obs_types import Alignment, BoundsType
 
 from pulse.engine import catalog
-from pulse.engine.scenes import ItemRef, SceneCollection
+from pulse.engine.scene_base import ItemRef, SceneCollectionBase as SceneCollection
 from pulse.engine.util import list_filters, release_refs, unique_name
 from pulse.ui import theme
 from pulse.ui.dialogs.properties import edit_source_properties
