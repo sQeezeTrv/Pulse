@@ -149,16 +149,22 @@ class NativeOutput:
         return self._pointer
 
     def set_video_encoder(self, encoder: NativeEncoder) -> None:
+        if encoder._engine is not self._engine or not encoder._pointer:
+            raise ValueError("Видеокодировщик принадлежит другому движку или уже освобождён.")
         self._engine._check(self._engine._lib.pulse_engine_output_set_video_encoder(
             self._require(), encoder._pointer
         ))
 
     def set_audio_encoder(self, encoder: NativeEncoder, mixer_index: int = 0) -> None:
+        if encoder._engine is not self._engine or not encoder._pointer:
+            raise ValueError("Аудиокодировщик принадлежит другому движку или уже освобождён.")
         self._engine._check(self._engine._lib.pulse_engine_output_set_audio_encoder(
             self._require(), encoder._pointer, mixer_index
         ))
 
     def set_service(self, service: NativeService) -> None:
+        if service._engine is not self._engine or not service._pointer:
+            raise ValueError("Сервис принадлежит другому движку или уже освобождён.")
         self._engine._check(self._engine._lib.pulse_engine_output_set_service(
             self._require(), service._pointer
         ))
@@ -1363,13 +1369,19 @@ class NativeEngine:
         return source
 
     def shutdown(self) -> None:
-        if self._handle:
-            if self._started:
-                self._check(self._lib.pulse_engine_shutdown(self._handle))
-            self._lib.pulse_engine_destroy(self._handle)
+        handle = self._handle
         self._handle = ctypes.c_void_p()
         self._started = False
-        self._invalidate_handles()
+        try:
+            if handle and self._lib.pulse_engine_shutdown(handle):
+                # Always destroy the host handle even if shutdown reports an error.
+                self._lib.pulse_engine_destroy(handle)
+                self._invalidate_handles()
+                raise RuntimeError("C Engine сообщил об ошибке при завершении libobs.")
+        finally:
+            if handle:
+                self._lib.pulse_engine_destroy(handle)
+            self._invalidate_handles()
 
     def __enter__(self) -> "NativeEngine":
         return self
