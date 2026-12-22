@@ -489,6 +489,14 @@ class NativeSource:
             self._require(), payload
         ))
 
+    def click_property_button(self, name: str) -> bool:
+        """Invoke a native libobs property button without exposing C pointers."""
+        clicked = ctypes.c_int()
+        self._engine._check(self._engine._lib.pulse_engine_source_click_property_button(
+            self._require(), name.encode("utf-8"), ctypes.byref(clicked)
+        ))
+        return bool(clicked.value)
+
     def property_schema(self) -> list[dict[str, Any]]:
         """Return the libobs property description through the C Engine JSON API.
 
@@ -1153,6 +1161,10 @@ class NativeEngine:
         lib.pulse_engine_source_set_name.restype = ctypes.c_int
         lib.pulse_engine_source_update_json.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         lib.pulse_engine_source_update_json.restype = ctypes.c_int
+        lib.pulse_engine_source_click_property_button.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)
+        ]
+        lib.pulse_engine_source_click_property_button.restype = ctypes.c_int
         lib.pulse_engine_source_get_info.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t,
             ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t,
