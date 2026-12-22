@@ -106,3 +106,41 @@ def test_native_source_property_schema_uses_current_settings():
         {"device": "camera-1", "use_custom": True},
     )
 
+def test_native_shutdown_runs_when_preview_callback_detach_fails():
+    class FailingNative:
+        started = True
+
+        def __init__(self):
+            self.shutdown_called = False
+
+        def remove_raw_video_callback(self):
+            raise RuntimeError("simulated callback detach failure")
+
+        def shutdown(self):
+            # The C Engine shutdown path is responsible for a final detach.
+            self.shutdown_called = True
+            self.started = False
+
+    config = SimpleNamespace(
+        video=SimpleNamespace(
+            base_width=1920,
+            base_height=1080,
+            output_size=(1920, 1080),
+            fps=60,
+        ),
+        general=SimpleNamespace(preview_fps=30),
+    )
+    runtime = native_runtime.NativeObsRuntime(config)
+    native = FailingNative()
+    runtime.native = native
+    runtime._started = True
+    runtime._callback = (object(), object())
+    runtime._bridge = object()
+
+    runtime.shutdown()
+
+    assert native.shutdown_called is True
+    assert runtime.native is None
+    assert runtime._callback is None
+    assert runtime._bridge is None
+
