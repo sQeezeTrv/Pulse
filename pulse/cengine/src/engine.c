@@ -2098,6 +2098,16 @@ pulse_engine_result_t pulse_engine_source_set_name(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_clear_program(pulse_engine_t *engine)
+{
+    if (engine == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    obs_set_output_source(0, NULL);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_set_program(pulse_scene_t *scene)
 {
     if (scene == NULL || scene->ptr == NULL || scene->owner == NULL ||
