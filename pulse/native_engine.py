@@ -489,6 +489,16 @@ class NativeSource:
             self._require(), payload
         ))
 
+    def property_schema(self) -> list[dict[str, Any]]:
+        """Return the libobs property description through the C Engine JSON API.
+
+        The schema is evaluated against this source's current settings, so
+        dependent properties (visibility, enabled state and list contents)
+        reflect the current configuration. The returned objects contain only
+        plain Python values and do not expose pylibobs/CFFI objects.
+        """
+        return self._engine.source_properties(self.id, self.settings())
+
     def settings(self) -> dict[str, Any]:
         capacity = 4096
         while capacity <= 16 * 1024 * 1024:
