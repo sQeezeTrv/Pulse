@@ -80,8 +80,13 @@ tests/                pytest: настройки и дымовой тест дв
 ## Тесты
 
 ```bash
-pip install -e .[dev]
+pip install -e '.[dev,legacy]'
 pytest
+
+# Native C Engine smoke test (requires system libobs development headers)
+cmake -S pulse/cengine -B build/cengine -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/cengine
+ctest --test-dir build/cengine --output-on-failure
 ```
 
 ## Известные ограничения
