@@ -184,6 +184,21 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_reset_video(
     pulse_engine_t *engine, const pulse_engine_media_config_t *config);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_reset_audio(
     pulse_engine_t *engine, uint32_t sample_rate, pulse_engine_speakers_t speakers);
+/*
+ * Raw video callback bridge. frame is an opaque pointer to libobs struct
+ * video_data and is valid only for the duration of the callback. The callback
+ * must not retain it; copy any required plane data before returning.
+ */
+typedef void (*pulse_engine_raw_video_callback_t)(
+    void *param, const void *frame);
+
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_add_raw_video_callback(
+    pulse_engine_t *engine, uint32_t width, uint32_t height,
+    int32_t format, uint32_t frame_rate_divisor,
+    pulse_engine_raw_video_callback_t callback, void *param);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_remove_raw_video_callback(
+    pulse_engine_t *engine);
+
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_get_runtime_stats(
     pulse_engine_t *engine, double *out_fps, uint64_t *out_frame_time_ns,
     uint32_t *out_lagged_frames, uint32_t *out_total_frames);
