@@ -1200,17 +1200,17 @@ pulse_engine_result_t pulse_engine_scene_duplicate(
         new_name[0] == '\0' || out_scene == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     *out_scene = NULL;
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+
     duplicate = obs_scene_duplicate(
         scene->ptr, new_name,
         copy_sources ? OBS_SCENE_DUP_COPY : OBS_SCENE_DUP_REFS
     );
-    if (duplicate == NULL)
+    if (duplicate == NULL) {
+        free(handle);
         return PULSE_ENGINE_ERROR_STARTUP_FAILED;
-    handle = calloc(1, sizeof(*handle));
-    if (handle == NULL) {
-        obs_source_remove(obs_scene_get_source(duplicate));
-        obs_scene_release(duplicate);
-        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
     handle->owner = scene->owner;
     handle->ptr = duplicate;
@@ -2298,13 +2298,12 @@ pulse_engine_result_t pulse_engine_scene_create(
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
         return PULSE_ENGINE_ERROR_NOT_STARTED;
 
-    scene = obs_scene_create(name);
-    if (scene == NULL)
-        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     handle = calloc(1, sizeof(*handle));
-    if (handle == NULL) {
-        obs_source_remove(obs_scene_get_source(scene));
-        obs_scene_release(scene);
+    if (handle == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    scene = obs_scene_create(name);
+    if (scene == NULL) {
+        free(handle);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
     handle->owner = engine;
@@ -2434,17 +2433,19 @@ pulse_engine_result_t pulse_engine_source_create(
         if (settings == NULL)
             return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     }
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        if (settings != NULL)
+            obs_data_release(settings);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+
     source = obs_source_create(type_id, name, settings, NULL);
     if (settings != NULL)
         obs_data_release(settings);
-    if (source == NULL)
+    if (source == NULL) {
+        free(handle);
         return PULSE_ENGINE_ERROR_STARTUP_FAILED;
-
-    handle = calloc(1, sizeof(*handle));
-    if (handle == NULL) {
-        obs_source_remove(source);
-        obs_source_release(source);
-        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
     handle->owner = engine;
     handle->ptr = source;
