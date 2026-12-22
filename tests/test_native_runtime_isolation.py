@@ -15,6 +15,8 @@ def test_native_runtime_import_does_not_load_pylibobs():
     script = (
         "import sys; "
         "import pulse.engine.native_runtime; "
+        "import pulse.engine.native_audio; "
+        "import pulse.engine.native_outputs; "
         "assert 'pylibobs' not in sys.modules"
     )
     result = subprocess.run(
