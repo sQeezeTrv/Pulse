@@ -19,7 +19,7 @@ from pulse import APP_NAME, __version__, paths
 from pulse.config import AppConfig
 from pulse.engine.outputs import STATE_ACTIVE, STATE_IDLE, STATE_RECONNECTING, STATE_STARTING
 from pulse.engine.studio import Studio
-from pulse.engine.runtime import pump_glib_events
+from pulse.engine.runtime_base import pump_glib_events
 from pulse.ui import theme
 from pulse.ui.dialogs.audio_dialogs import AdvancedAudioDialog
 from pulse.ui.dialogs.settings import SettingsDialog
