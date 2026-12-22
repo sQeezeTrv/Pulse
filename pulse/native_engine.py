@@ -252,6 +252,22 @@ class NativeAudioFader:
         self._pointer = pointer
 
     @property
+    def db(self) -> float:
+        return self.values[0]
+
+    @db.setter
+    def db(self, value: float) -> None:
+        self.set_db(value)
+
+    @property
+    def deflection(self) -> float:
+        return self.values[1]
+
+    @deflection.setter
+    def deflection(self, value: float) -> None:
+        self.set_deflection(value)
+
+    @property
     def values(self) -> tuple[float, float]:
         db = ctypes.c_float()
         deflection = ctypes.c_float()
