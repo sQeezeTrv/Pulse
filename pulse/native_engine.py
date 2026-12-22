@@ -76,7 +76,7 @@ class _ModuleSummary(ctypes.Structure):
     ]
 
 
-_ENGINE_ABI_VERSION = 4
+_ENGINE_ABI_VERSION = 5
 
 
 _SCALE_TYPES = {
