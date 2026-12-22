@@ -43,9 +43,10 @@ def test_invalid_collection_metadata_is_rejected(tmp_path, contents):
         Studio._read_file(path)
 
 def test_failed_collection_switch_restores_previous_scene_and_audio_state(monkeypatch, tmp_path):
-    config = type("Config", (), {
-        "ui": type("UI", (), {"last_collection": "old"})(),
-    })()
+    from pulse.config import AppConfig
+
+    config = AppConfig()
+    config.ui.last_collection = "old"
     studio = Studio(config)
     target = tmp_path / "target.json"
     target.write_text('{"sources": [], "current_scene": "target"}', encoding="utf-8")
