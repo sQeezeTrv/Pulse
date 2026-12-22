@@ -2,6 +2,7 @@
 
 #include <obs.h>
 #include <obs-audio-controls.h>
+#include <media-io/audio-io.h>
 #include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
 #include <obs-nix-platform.h>
@@ -794,7 +795,7 @@ pulse_engine_result_t pulse_engine_source_save_json(
 pulse_engine_result_t pulse_engine_set_audio_channel(
     pulse_engine_t *engine, uint32_t channel, pulse_source_t *source)
 {
-    if (engine == NULL || channel >= MAX_CHANNELS)
+    if (engine == NULL || channel >= 64u)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (engine->state != PULSE_ENGINE_STATE_STARTED)
         return PULSE_ENGINE_ERROR_NOT_STARTED;
