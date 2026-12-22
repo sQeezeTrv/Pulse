@@ -75,3 +75,34 @@ def test_native_preview_callback_uses_c_engine_registration(monkeypatch):
     assert runtime._remove_preview_callback() is True
     assert runtime.native.removed is True
     assert runtime._bridge is None
+
+def test_native_source_property_schema_uses_current_settings():
+    from pulse.native_engine import NativeSource
+
+    class FakeEngine:
+        def __init__(self):
+            self.request = None
+
+        def source_properties(self, type_id, settings):
+            self.request = (type_id, settings)
+            return [{"name": "device", "type": 4, "visible": True}]
+
+    class FakeSource(NativeSource):
+        @property
+        def id(self):
+            return "test_input"
+
+        def settings(self):
+            return {"device": "camera-1", "use_custom": True}
+
+    engine = FakeEngine()
+    source = FakeSource(engine, ctypes.c_void_p(1))
+
+    schema = source.property_schema()
+
+    assert schema == [{"name": "device", "type": 4, "visible": True}]
+    assert engine.request == (
+        "test_input",
+        {"device": "camera-1", "use_custom": True},
+    )
+
