@@ -9,6 +9,16 @@ extern "C" {
 
 #define PULSE_ENGINE_ABI_VERSION 1u
 
+#if defined(_WIN32)
+#  if defined(PULSE_ENGINE_BUILD)
+#    define PULSE_ENGINE_API __declspec(dllexport)
+#  else
+#    define PULSE_ENGINE_API __declspec(dllimport)
+#  endif
+#else
+#  define PULSE_ENGINE_API __attribute__((visibility("default")))
+#endif
+
 typedef struct pulse_engine pulse_engine_t;
 
 typedef enum pulse_engine_result {
@@ -31,35 +41,35 @@ typedef enum pulse_engine_state {
  * Creates a Pulse engine handle. This does not initialize libobs.
  * A NULL locale selects "ru-RU". module_config_path may be NULL.
  */
-pulse_engine_result_t pulse_engine_create(
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_create(
     const char *locale,
     const char *module_config_path,
     pulse_engine_t **out_engine
 );
 
 /* Initializes the process-global libobs context. Calls must be serialized. */
-pulse_engine_result_t pulse_engine_start(pulse_engine_t *engine);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_start(pulse_engine_t *engine);
 
 /* Shuts down libobs if this handle successfully started it. */
-pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine);
 
 /* Safe to call after start; performs shutdown before freeing the handle. */
-void pulse_engine_destroy(pulse_engine_t *engine);
+PULSE_ENGINE_API void pulse_engine_destroy(pulse_engine_t *engine);
 
-pulse_engine_state_t pulse_engine_get_state(const pulse_engine_t *engine);
-unsigned int pulse_engine_get_abi_version(void);
+PULSE_ENGINE_API pulse_engine_state_t pulse_engine_get_state(const pulse_engine_t *engine);
+PULSE_ENGINE_API unsigned int pulse_engine_get_abi_version(void);
 
 /*
  * Copies the current libobs version string into caller-owned storage.
  * Returns BUFFER_TOO_SMALL when capacity is insufficient.
  */
-pulse_engine_result_t pulse_engine_get_obs_version(
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_get_obs_version(
     const pulse_engine_t *engine,
     char *buffer,
     size_t capacity
 );
 
-const char *pulse_engine_result_string(pulse_engine_result_t result);
+PULSE_ENGINE_API const char *pulse_engine_result_string(pulse_engine_result_t result);
 
 #ifdef __cplusplus
 }
