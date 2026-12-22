@@ -115,6 +115,70 @@ def _native_library_path() -> Path:
     )
 
 
+class NativeAudioMeter:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    def levels(self) -> dict[str, list[float]]:
+        if not self._pointer:
+            raise RuntimeError("Аудиоизмеритель больше не действителен.")
+        capacity = 8
+        magnitude = (ctypes.c_float * capacity)()
+        peak = (ctypes.c_float * capacity)()
+        input_peak = (ctypes.c_float * capacity)()
+        channels = ctypes.c_uint32()
+        self._engine._check(self._engine._lib.pulse_engine_audio_meter_get_levels(
+            self._pointer, magnitude, peak, input_peak, capacity, ctypes.byref(channels)
+        ))
+        count = channels.value
+        return {
+            "magnitude": list(magnitude[:count]),
+            "peak": list(peak[:count]),
+            "input_peak": list(input_peak[:count]),
+        }
+
+    def set_peak_type(self, peak_type: str) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_audio_meter_set_peak_type(
+            self._pointer, 1 if peak_type == "true" else 0
+        ))
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_audio_meter_release(self._pointer)
+            self._pointer = None
+
+
+class NativeAudioFader:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    @property
+    def values(self) -> tuple[float, float]:
+        db = ctypes.c_float()
+        deflection = ctypes.c_float()
+        self._engine._check(self._engine._lib.pulse_engine_audio_fader_get(
+            self._pointer, ctypes.byref(db), ctypes.byref(deflection)
+        ))
+        return db.value, deflection.value
+
+    def set_db(self, value: float) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_audio_fader_set_db(
+            self._pointer, value
+        ))
+
+    def set_deflection(self, value: float) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_audio_fader_set_deflection(
+            self._pointer, value
+        ))
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_audio_fader_release(self._pointer)
+            self._pointer = None
+
+
 class NativeSource:
     def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
         self._engine = engine
@@ -133,6 +197,26 @@ class NativeSource:
             "type_id": type_id.value.decode("utf-8", errors="replace"),
             "uuid": uuid.value.decode("utf-8", errors="replace"),
         }
+
+    def set_muted(self, muted: bool) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_muted(
+            self._require(), int(muted)
+        ))
+
+    def set_monitoring(self, enabled: bool) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_monitoring(
+            self._require(), int(enabled)
+        ))
+
+    def set_mixers(self, bitfield: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_mixers(
+            self._require(), bitfield
+        ))
+
+    def set_volume(self, volume: float) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_volume(
+            self._require(), volume
+        ))
 
     def update(self, settings: dict[str, Any]) -> None:
         payload = json.dumps(settings, ensure_ascii=False, separators=(",", ":")).encode()
@@ -466,6 +550,46 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
         lib.pulse_engine_source_save_json.restype = ctypes.c_int
+        lib.pulse_engine_set_audio_channel.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p
+        ]
+        lib.pulse_engine_set_audio_channel.restype = ctypes.c_int
+        for function in (
+            "pulse_engine_source_set_muted", "pulse_engine_source_set_monitoring",
+        ):
+            getattr(lib, function).argtypes = [ctypes.c_void_p, ctypes.c_int]
+            getattr(lib, function).restype = ctypes.c_int
+        lib.pulse_engine_source_set_mixers.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        lib.pulse_engine_source_set_mixers.restype = ctypes.c_int
+        lib.pulse_engine_source_set_volume.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        lib.pulse_engine_source_set_volume.restype = ctypes.c_int
+        lib.pulse_engine_audio_meter_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.pulse_engine_audio_meter_create.restype = ctypes.c_int
+        lib.pulse_engine_audio_meter_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_audio_meter_get_levels.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_float),
+            ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
+            ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
+        ]
+        lib.pulse_engine_audio_meter_get_levels.restype = ctypes.c_int
+        lib.pulse_engine_audio_meter_set_peak_type.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.pulse_engine_audio_meter_set_peak_type.restype = ctypes.c_int
+        lib.pulse_engine_audio_fader_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_audio_fader_create.restype = ctypes.c_int
+        lib.pulse_engine_audio_fader_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_audio_fader_set_db.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        lib.pulse_engine_audio_fader_set_db.restype = ctypes.c_int
+        lib.pulse_engine_audio_fader_set_deflection.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        lib.pulse_engine_audio_fader_set_deflection.restype = ctypes.c_int
+        lib.pulse_engine_audio_fader_get.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float)
+        ]
+        lib.pulse_engine_audio_fader_get.restype = ctypes.c_int
         lib.pulse_engine_source_get_settings_json.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
@@ -689,6 +813,35 @@ class NativeEngine:
         scene = NativeScene(self, pointer)
         self.scenes.append(scene)
         return scene
+
+    def set_audio_channel(self, channel: int, source: NativeSource | None) -> None:
+        pointer = source._require() if source is not None else None
+        if source is not None and source._engine is not self:
+            raise ValueError("Источник принадлежит другому движку.")
+        self._check(self._lib.pulse_engine_set_audio_channel(
+            self._handle, channel, pointer
+        ))
+
+    def create_audio_meter(
+        self, source: NativeSource, *, mapping: str = "iec", peak_type: str = "sample"
+    ) -> NativeAudioMeter:
+        pointer = ctypes.c_void_p()
+        mapping_id = {"cubic": 0, "iec": 1, "log": 2}.get(mapping, 1)
+        peak_id = 1 if peak_type == "true" else 0
+        self._check(self._lib.pulse_engine_audio_meter_create(
+            source._require(), mapping_id, peak_id, ctypes.byref(pointer)
+        ))
+        return NativeAudioMeter(self, pointer)
+
+    def create_audio_fader(
+        self, source: NativeSource, *, fader_type: str = "iec"
+    ) -> NativeAudioFader:
+        pointer = ctypes.c_void_p()
+        type_id = {"cubic": 0, "iec": 1, "log": 2}.get(fader_type, 1)
+        self._check(self._lib.pulse_engine_audio_fader_create(
+            source._require(), type_id, ctypes.byref(pointer)
+        ))
+        return NativeAudioFader(self, pointer)
 
     def source_defaults(self, type_id: str) -> dict[str, Any]:
         if not self._started:
