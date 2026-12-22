@@ -37,9 +37,10 @@ python -m pulse
 Если библиотека лежит в нестандартном месте: `LIBOBS_PATH=/путь/к/libobs.so.0 python -m pulse`.
 
 **Нативный backend:** установите зависимости без pylibobs через `pip install -r requirements-native.txt`,
-соберите `pulse/cengine` через CMake и запустите с `PULSE_ENGINE_BACKEND=native`.
-Для Python backend используйте `requirements.txt` или extra `pip install -e '.[legacy]'`.
-Переключатель backend читается при создании Studio.
+соберите `pulse/cengine` командами из раздела «Тесты» и запустите с `PULSE_ENGINE_BACKEND=native`.
+Библиотека автоматически ищется в `build/cengine`; для другого расположения задайте
+`PULSE_CENGINE_PATH=/путь/к/libpulse_cengine.so`. Для Python backend используйте `requirements.txt`
+или extra `pip install -e '.[legacy]'`. Переключатель backend читается при создании Studio.
 
 Другие дистрибутивы: `apt install obs-studio` / `dnf install obs-studio`.
 
