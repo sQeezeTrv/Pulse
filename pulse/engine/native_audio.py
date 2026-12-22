@@ -13,7 +13,7 @@ from pulse.engine.audio import (
     _db,
 )
 from pulse.engine.catalog import output_flags, source_has_audio
-from pulse.engine.config import AudioConfig
+from pulse.config import AudioConfig
 from pulse.engine.util import dispose_source, unique_name
 from pulse.native_engine import NativeEngine, NativeSource
 
@@ -241,7 +241,7 @@ class NativeAudioManager(AudioManager):
                 entry.levels = (magnitude, peak)
             except Exception:
                 log.debug("Не удалось прочитать уровни %s", entry.name, exc_info=True)
-        self.levels_changed.emit()
+        self.changed.emit()
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
