@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -61,6 +62,8 @@ class MainWindow(QMainWindow):
         self._process = psutil.Process()
         self._process.cpu_percent(None)
         self._last_stats = 0.0
+        self._ui_lag_samples: deque[float] = deque(maxlen=10)
+        self._ui_lag_expected_at = time.monotonic() + 0.1
 
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(1000, 640)
@@ -285,6 +288,7 @@ class MainWindow(QMainWindow):
         self.mixer_timer = timer(40, self.mixer_panel.tick)
         self.glib_timer = timer(16, pump_glib_events)
         self.outputs_timer = timer(400, self._tick_outputs)
+        self.ui_lag_timer = timer(100, self._sample_ui_lag, True)
         self.pending_timer = timer(250, self.scenes.poll_pending)
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
@@ -353,6 +357,12 @@ class MainWindow(QMainWindow):
         if frame is not None:
             self.preview.set_frame(frame)
 
+    def _sample_ui_lag(self) -> None:
+        """Measure Qt event-loop stalls using a 100 ms heartbeat."""
+        now = time.monotonic()
+        self._ui_lag_samples.append(max(0.0, (now - self._ui_lag_expected_at) * 1000.0))
+        self._ui_lag_expected_at = now + 0.1
+
     def _tick_outputs(self) -> None:
         self.outputs.tick()
         self._update_pills()
@@ -397,6 +407,8 @@ class MainWindow(QMainWindow):
             f"CPU {cpu:.0f}%",
             f"ОЗУ {ram:.0f} МБ",
             f"рендер {stats.fps:.1f} FPS / {stats.frame_time_ms:.1f} мс / лаг {stats.lagged_frames}",
+            (f"GUI event loop {self._ui_lag_samples[-1]:.0f} мс / пик "
+             f"{max(self._ui_lag_samples, default=0.0):.0f} мс"),
             (f"предпросмотр {stats.preview_fps:.1f} → {stats.preview_display_fps:.1f} FPS · "
              f"{stats.preview_mb_s:.0f} МБ/с буферов" +
              (f" · кадр {stats.preview_age_ms:.0f} мс назад"
@@ -404,7 +416,11 @@ class MainWindow(QMainWindow):
         ]
         stream = self.outputs.stats("stream")
         if stream.state != STATE_IDLE:
-            parts.append(f"эфир: потеряно {stream.dropped}/{stream.total_frames}")
+            parts.append(
+                f"эфир: потеряно {stream.dropped}/{stream.total_frames} "
+                f"({stream.dropped_percent:.2f}%) · congestion {stream.congestion:.1f}% · "
+                f"{stream.kbps:.0f} кбит/с"
+            )
         record = self.outputs.stats("record")
         if record.state != STATE_IDLE:
             parts.append(f"запись: потеряно {record.dropped}/{record.total_frames}")
