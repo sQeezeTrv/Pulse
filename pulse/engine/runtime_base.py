@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import platform
 import threading
 import time
 from dataclasses import dataclass
 
 from pulse.config import AppConfig, VideoConfig
+
+log = logging.getLogger(__name__)
 
 try:
     from pulse._preview_bridge import PreviewBridge
