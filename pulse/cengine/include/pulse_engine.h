@@ -180,6 +180,13 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_configure_media(
  * plugin failed. A zero module_count is valid and still completes the
  * post-load notification.
  */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_reset_video(
+    pulse_engine_t *engine, const pulse_engine_media_config_t *config);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_reset_audio(
+    pulse_engine_t *engine, uint32_t sample_rate, pulse_engine_speakers_t speakers);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_get_runtime_stats(
+    pulse_engine_t *engine, double *out_fps, uint64_t *out_frame_time_ns,
+    uint32_t *out_lagged_frames, uint32_t *out_total_frames);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_load_modules(
     pulse_engine_t *engine,
     const pulse_engine_module_t *modules,
