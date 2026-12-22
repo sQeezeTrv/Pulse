@@ -781,6 +781,8 @@ class NativeEngine:
             ctypes.POINTER(ctypes.c_uint32),
         ]
         lib.pulse_engine_input_type_get.restype = ctypes.c_int
+        lib.pulse_engine_clear_program.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_clear_program.restype = ctypes.c_int
         lib.pulse_engine_scene_set_program.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_scene_set_program.restype = ctypes.c_int
         lib.pulse_engine_scene_count.argtypes = [
@@ -1411,6 +1413,9 @@ class NativeEngine:
         self._check(self._lib.pulse_engine_audio_monitoring_set(
             self._handle, name.encode(), device_id.encode()
         ))
+
+    def clear_program(self) -> None:
+        self._check(self._lib.pulse_engine_clear_program(self._handle))
 
     def set_audio_channel(self, channel: int, source: NativeSource | None) -> None:
         pointer = source._require() if source is not None else None
