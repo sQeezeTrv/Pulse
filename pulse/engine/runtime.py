@@ -251,38 +251,6 @@ class ObsRuntime(PreviewRuntimeBase):
         )
 
 
-# ----------------------------------------------------------------------
-# GLib: PipeWire/XDG-порталы доставляют ответы через главный контекст GLib,
-# которым Qt в PySide6 не обязан управлять. Прокачиваем его из таймера Qt.
-# ----------------------------------------------------------------------
-
-_glib = None
-
-
-def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 4.0) -> int:
-    """Pump pending GLib work without allowing a large backlog to monopolize Qt."""
-    global _glib
-    if platform.system() != "Linux":
-        return 0
-    try:
-        if _glib is None:
-            _glib = ctypes.CDLL("libglib-2.0.so.0")
-            _glib.g_main_context_iteration.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            _glib.g_main_context_iteration.restype = ctypes.c_int
-        dispatched = 0
-        started_ns = time.monotonic_ns()
-        budget_ns = max(0, int(time_budget_ms * 1_000_000))
-        for _ in range(max_iterations):
-            if time.monotonic_ns() - started_ns >= budget_ns:
-                break
-            if not _glib.g_main_context_iteration(None, 0):
-                break
-            dispatched += 1
-        return dispatched
-    except (OSError, AttributeError):
-        return 0
-
-
 # Backwards-compatible GLib pump export for existing runtime consumers/tests.
 from pulse.engine import runtime_base as _runtime_base
 
