@@ -208,47 +208,17 @@ static void remove_registered_sources(pulse_engine_t *engine)
     }
 }
 
-static void release_all_objects(pulse_engine_t *engine)
+static void release_scene_source_objects(pulse_engine_t *engine)
 {
     struct pulse_scene *scene = engine->scenes;
     struct pulse_source *source = engine->sources;
     struct pulse_audio_meter *meter = engine->meters;
     struct pulse_audio_fader *fader = engine->faders;
-    struct pulse_output *output = engine->outputs;
-    struct pulse_encoder *encoder = engine->encoders;
-    struct pulse_service *service = engine->services;
 
-    engine->outputs = NULL;
-    engine->encoders = NULL;
-    engine->services = NULL;
     engine->scenes = NULL;
     engine->sources = NULL;
     engine->meters = NULL;
     engine->faders = NULL;
-
-    while (output != NULL) {
-        struct pulse_output *next = output->next;
-        if (output->ptr != NULL)
-            obs_output_release(output->ptr);
-        free(output);
-        output = next;
-    }
-
-    while (encoder != NULL) {
-        struct pulse_encoder *next = encoder->next;
-        if (encoder->ptr != NULL)
-            obs_encoder_release(encoder->ptr);
-        free(encoder);
-        encoder = next;
-    }
-
-    while (service != NULL) {
-        struct pulse_service *next = service->next;
-        if (service->ptr != NULL)
-            obs_service_release(service->ptr);
-        free(service);
-        service = next;
-    }
 
     while (meter != NULL) {
         struct pulse_audio_meter *next = meter->next;
@@ -286,6 +256,43 @@ static void release_all_objects(pulse_engine_t *engine)
         free(source);
         source = next;
     }
+}
+
+static void release_all_objects(pulse_engine_t *engine)
+{
+    struct pulse_output *output = engine->outputs;
+    struct pulse_encoder *encoder = engine->encoders;
+    struct pulse_service *service = engine->services;
+
+    engine->outputs = NULL;
+    engine->encoders = NULL;
+    engine->services = NULL;
+
+    while (output != NULL) {
+        struct pulse_output *next = output->next;
+        if (output->ptr != NULL)
+            obs_output_release(output->ptr);
+        free(output);
+        output = next;
+    }
+
+    while (encoder != NULL) {
+        struct pulse_encoder *next = encoder->next;
+        if (encoder->ptr != NULL)
+            obs_encoder_release(encoder->ptr);
+        free(encoder);
+        encoder = next;
+    }
+
+    while (service != NULL) {
+        struct pulse_service *next = service->next;
+        if (service->ptr != NULL)
+            obs_service_release(service->ptr);
+        free(service);
+        service = next;
+    }
+
+    release_scene_source_objects(engine);
 }
 
 static void unlink_output(pulse_output_t *output)
@@ -1151,9 +1158,8 @@ pulse_engine_result_t pulse_engine_load_sources_json(
     obs_data_array_release(array);
 
     if (context.allocation_failed) {
-        (void)pulse_engine_remove_raw_video_callback(engine);
         remove_registered_sources(engine);
-        release_all_objects(engine);
+        release_scene_source_objects(engine);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
 
@@ -1177,7 +1183,7 @@ pulse_engine_result_t pulse_engine_clear_sources(pulse_engine_t *engine)
         obs_set_output_source(channel, NULL);
 
     remove_registered_sources(engine);
-    release_all_objects(engine);
+    release_scene_source_objects(engine);
     return PULSE_ENGINE_OK;
 }
 
