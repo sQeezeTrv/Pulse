@@ -56,7 +56,13 @@ class Studio(QObject):
     def start(self) -> None:
         try:
             self.runtime.start()
-            self.scenes = SceneCollection(self.runtime.canvas_size, self)
+            if getattr(self.runtime, "native", None) is not None:
+                from pulse.engine.native_scenes import NativeSceneCollection
+                self.scenes = NativeSceneCollection(
+                    self.runtime.native, self.runtime.canvas_size, self
+                )
+            else:
+                self.scenes = SceneCollection(self.runtime.canvas_size, self)
             self.audio = AudioManager(self.scenes, self.config.audio, self)
             self.outputs = OutputManager(self.config, self)
             for emitter in (self.scenes, self.audio, self.outputs):
