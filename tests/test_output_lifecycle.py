@@ -1,11 +1,15 @@
 """Unit tests for OutputManager's signal and resource lifecycle."""
 
+import time
+
 import pytest
 
 pytest.importorskip("pylibobs")
 pytest.importorskip("PySide6")
 
-from pulse.engine.outputs import (\n    OutputManager, _Job, STATE_IDLE, STATE_STOPPING, STOP_TIMEOUT_SECONDS,\n)
+from pulse.engine.outputs import (
+    OutputManager, _Job, STATE_IDLE, STATE_STOPPING, STOP_TIMEOUT_SECONDS,
+)
 
 
 class FakeResource:
@@ -23,9 +27,13 @@ class FakeOutput(FakeResource):
         self.start_result = start_result
         self.emit_stop_during_start = emit_stop_during_start
         self.last_error = ""
+        self.force_stop_count = 0
 
     def connect_signal(self, name, callback):
         self.callbacks[name] = callback
+
+    def force_stop(self):
+        self.force_stop_count += 1
 
     def start(self):
         callback = self.callbacks.get("start")
@@ -90,7 +98,7 @@ def test_stop_timeout_force_stops_and_finishes_job():
     output = FakeOutput()
     job = make_job(output)
     job.state = STATE_STOPPING
-    job.stop_requested_at = __import__("time").monotonic() - STOP_TIMEOUT_SECONDS - 1
+    job.stop_requested_at = time.monotonic() - STOP_TIMEOUT_SECONDS - 1
     manager._jobs["stream"] = job
 
     manager.tick()
