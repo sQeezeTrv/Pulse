@@ -19,6 +19,20 @@ struct pulse_engine {
     bool owns_obs_context;
     bool media_configured;
     bool modules_loaded;
+    struct pulse_scene *scenes;
+    struct pulse_source *sources;
+};
+
+struct pulse_scene {
+    pulse_engine_t *owner;
+    obs_scene_t *ptr;
+    struct pulse_scene *next;
+};
+
+struct pulse_source {
+    pulse_engine_t *owner;
+    obs_source_t *ptr;
+    struct pulse_source *next;
 };
 
 /*
@@ -77,6 +91,85 @@ static bool is_qt_frontend_module(const char *name)
     }
 
     return false;
+}
+
+static void release_all_objects(pulse_engine_t *engine)
+{
+    struct pulse_scene *scene = engine->scenes;
+    struct pulse_source *source = engine->sources;
+
+    engine->scenes = NULL;
+    engine->sources = NULL;
+
+    while (scene != NULL) {
+        struct pulse_scene *next = scene->next;
+        if (scene->ptr != NULL)
+            obs_scene_release(scene->ptr);
+        free(scene);
+        scene = next;
+    }
+
+    while (source != NULL) {
+        struct pulse_source *next = source->next;
+        if (source->ptr != NULL)
+            obs_source_release(source->ptr);
+        free(source);
+        source = next;
+    }
+}
+
+static void unlink_scene(pulse_scene_t *scene)
+{
+    pulse_scene_t **cursor;
+    if (scene == NULL || scene->owner == NULL)
+        return;
+    cursor = &scene->owner->scenes;
+    while (*cursor != NULL && *cursor != scene)
+        cursor = &(*cursor)->next;
+    if (*cursor == scene)
+        *cursor = scene->next;
+}
+
+static void unlink_source(pulse_source_t *source)
+{
+    pulse_source_t **cursor;
+    if (source == NULL || source->owner == NULL)
+        return;
+    cursor = &source->owner->sources;
+    while (*cursor != NULL && *cursor != source)
+        cursor = &(*cursor)->next;
+    if (*cursor == source)
+        *cursor = source->next;
+}
+
+static bool copy_text(const char *value, char *buffer, size_t capacity)
+{
+    size_t required;
+    if (value == NULL || buffer == NULL || capacity == 0)
+        return false;
+    required = strlen(value) + 1;
+    if (capacity < required)
+        return false;
+    memcpy(buffer, value, required);
+    return true;
+}
+
+typedef struct scene_item_lookup {
+    uint32_t target;
+    uint32_t index;
+    obs_sceneitem_t *item;
+    uint32_t count;
+} scene_item_lookup_t;
+
+static bool find_scene_item(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
+{
+    scene_item_lookup_t *lookup = param;
+    (void)scene;
+    if (lookup->target == UINT32_MAX || lookup->index == lookup->target)
+        lookup->item = item;
+    ++lookup->index;
+    ++lookup->count;
+    return lookup->item == NULL || lookup->target == UINT32_MAX;
 }
 
 pulse_engine_result_t pulse_engine_create(
@@ -360,6 +453,239 @@ pulse_engine_result_t pulse_engine_load_modules(
         : PULSE_ENGINE_ERROR_MODULE_LOAD_FAILED;
 }
 
+pulse_engine_result_t pulse_engine_scene_create(
+    pulse_engine_t *engine, const char *name, pulse_scene_t **out_scene)
+{
+    pulse_scene_t *handle;
+    obs_scene_t *scene;
+
+    if (out_scene == NULL || name == NULL || name[0] == '\0')
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_scene = NULL;
+    if (engine == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+
+    scene = obs_scene_create(name);
+    if (scene == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_scene_release(scene);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = engine;
+    handle->ptr = scene;
+    handle->next = engine->scenes;
+    engine->scenes = handle;
+    *out_scene = handle;
+    return PULSE_ENGINE_OK;
+}
+
+void pulse_engine_scene_release(pulse_scene_t *scene)
+{
+    if (scene == NULL)
+        return;
+    unlink_scene(scene);
+    if (scene->ptr != NULL)
+        obs_scene_release(scene->ptr);
+    scene->ptr = NULL;
+    scene->owner = NULL;
+    free(scene);
+}
+
+pulse_engine_result_t pulse_engine_scene_get_name(
+    const pulse_scene_t *scene, char *buffer, size_t capacity)
+{
+    if (scene == NULL || scene->ptr == NULL || buffer == NULL || capacity == 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    return copy_text(obs_source_get_name(obs_scene_get_source(scene->ptr)), buffer, capacity)
+        ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+}
+
+pulse_engine_result_t pulse_engine_source_create(
+    pulse_engine_t *engine, const char *type_id, const char *name,
+    const char *settings_json, pulse_source_t **out_source)
+{
+    pulse_source_t *handle;
+    obs_data_t *settings = NULL;
+    obs_source_t *source;
+
+    if (out_source == NULL || type_id == NULL || type_id[0] == '\0' ||
+        name == NULL || name[0] == '\0')
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_source = NULL;
+    if (engine == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured ||
+        !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    if (settings_json != NULL) {
+        settings = obs_data_create_from_json(settings_json);
+        if (settings == NULL)
+            return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    }
+    source = obs_source_create(type_id, name, settings, NULL);
+    if (settings != NULL)
+        obs_data_release(settings);
+    if (source == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+
+    handle = calloc(1, sizeof(*handle));
+    if (handle == NULL) {
+        obs_source_release(source);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    handle->owner = engine;
+    handle->ptr = source;
+    handle->next = engine->sources;
+    engine->sources = handle;
+    *out_source = handle;
+    return PULSE_ENGINE_OK;
+}
+
+void pulse_engine_source_release(pulse_source_t *source)
+{
+    if (source == NULL)
+        return;
+    unlink_source(source);
+    if (source->ptr != NULL)
+        obs_source_release(source->ptr);
+    source->ptr = NULL;
+    source->owner = NULL;
+    free(source);
+}
+
+pulse_engine_result_t pulse_engine_scene_add_source(
+    pulse_scene_t *scene, pulse_source_t *source, int64_t *out_item_id)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || source == NULL || out_item_id == NULL ||
+        scene->ptr == NULL || source->ptr == NULL || scene->owner != source->owner)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = obs_scene_add(scene->ptr, source->ptr);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    *out_item_id = obs_sceneitem_get_id(item);
+    return PULSE_ENGINE_OK;
+}
+
+static obs_sceneitem_t *get_scene_item_by_id(obs_scene_t *scene, int64_t item_id)
+{
+    scene_item_lookup_t lookup = {UINT32_MAX, 0, NULL, 0};
+    obs_scene_enum_items(scene, find_scene_item, &lookup);
+    if (lookup.item != NULL && obs_sceneitem_get_id(lookup.item) == item_id)
+        return lookup.item;
+
+    /* IDs are not positional; perform an explicit scan. */
+    lookup.target = UINT32_MAX;
+    lookup.index = 0;
+    lookup.item = NULL;
+    lookup.count = 0;
+    /* A small local callback context is used below through a second pass. */
+    return NULL;
+}
+
+typedef struct scene_item_id_lookup {
+    int64_t id;
+    obs_sceneitem_t *item;
+} scene_item_id_lookup_t;
+
+static bool find_scene_item_id(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
+{
+    scene_item_id_lookup_t *lookup = param;
+    (void)scene;
+    if (obs_sceneitem_get_id(item) == lookup->id) {
+        lookup->item = item;
+        return false;
+    }
+    return true;
+}
+
+static obs_sceneitem_t *lookup_scene_item(obs_scene_t *scene, int64_t item_id)
+{
+    scene_item_id_lookup_t lookup = {item_id, NULL};
+    obs_scene_enum_items(scene, find_scene_item_id, &lookup);
+    return lookup.item;
+}
+
+pulse_engine_result_t pulse_engine_scene_remove_item(pulse_scene_t *scene, int64_t item_id)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || scene->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_sceneitem_remove(item);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_set_item_visible(
+    pulse_scene_t *scene, int64_t item_id, int visible)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || scene->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_sceneitem_set_visible(item, visible != 0);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_set_item_locked(
+    pulse_scene_t *scene, int64_t item_id, int locked)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || scene->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_sceneitem_set_locked(item, locked != 0);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_get_item_count(
+    const pulse_scene_t *scene, uint32_t *out_count)
+{
+    scene_item_lookup_t lookup = {UINT32_MAX, 0, NULL, 0};
+    if (scene == NULL || scene->ptr == NULL || out_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_scene_enum_items(scene->ptr, find_scene_item, &lookup);
+    *out_count = lookup.count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_get_item(
+    const pulse_scene_t *scene, uint32_t index, int64_t *out_item_id,
+    char *source_name, size_t source_name_capacity,
+    char *source_type, size_t source_type_capacity,
+    int *out_visible, int *out_locked)
+{
+    scene_item_lookup_t lookup = {index, 0, NULL, 0};
+    obs_sceneitem_t *item;
+    obs_source_t *source;
+    if (scene == NULL || scene->ptr == NULL || out_item_id == NULL ||
+        source_name == NULL || source_type == NULL || out_visible == NULL || out_locked == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_scene_enum_items(scene->ptr, find_scene_item, &lookup);
+    item = lookup.item;
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    source = obs_sceneitem_get_source(item);
+    if (!copy_text(obs_source_get_name(source), source_name, source_name_capacity) ||
+        !copy_text(obs_source_get_id(source), source_type, source_type_capacity))
+        return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+    *out_item_id = obs_sceneitem_get_id(item);
+    *out_visible = obs_sceneitem_visible(item) ? 1 : 0;
+    *out_locked = obs_sceneitem_locked(item) ? 1 : 0;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
 {
     if (engine == NULL)
@@ -372,6 +698,8 @@ pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
         engine->modules_loaded = false;
         return PULSE_ENGINE_OK;
     }
+
+    release_all_objects(engine);
 
     if (engine->owns_obs_context && obs_initialized())
         obs_shutdown();
