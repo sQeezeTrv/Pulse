@@ -168,7 +168,13 @@ class ObsRuntime:
 
     def _install_preview_callback(self) -> None:
         width, height = self._preview_size()
-        self._frame = None
+        with self._lock:
+            self._frame = None
+            self._preview_frames_total = 0
+            self._preview_stats_frames = 0
+            self._preview_stats_at = time.monotonic()
+            self._preview_fps = 0.0
+            self._last_frame_received_ns = 0
         self._callback = add_raw_video_callback(
             self._on_frame, format=VideoFormat.BGRA, width=width, height=height
         )
