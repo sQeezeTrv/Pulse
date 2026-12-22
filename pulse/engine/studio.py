@@ -13,9 +13,7 @@ from PySide6.QtCore import QObject, Signal
 
 from pulse import paths
 from pulse.config import AppConfig, atomic_write_text
-from pulse.engine.audio import AudioManager
-from pulse.engine.outputs import OutputManager
-from pulse.engine.scenes import DEFAULT_SCENE_NAME, SceneCollection
+DEFAULT_SCENE_NAME = "Сцена"
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +60,7 @@ class Studio(QObject):
                     self.runtime.native, self.runtime.canvas_size, self
                 )
             else:
+                from pulse.engine.scenes import SceneCollection
                 self.scenes = SceneCollection(self.runtime.canvas_size, self)
             if getattr(self.runtime, "native", None) is not None:
                 from pulse.engine.native_audio import NativeAudioManager
@@ -69,6 +68,7 @@ class Studio(QObject):
                     self.scenes, self.config.audio, self.runtime.native, self
                 )
             else:
+                from pulse.engine.audio import AudioManager
                 self.audio = AudioManager(self.scenes, self.config.audio, self)
             if getattr(self.runtime, "native", None) is not None:
                 from pulse.engine.native_outputs import NativeOutputManager
@@ -76,6 +76,7 @@ class Studio(QObject):
                     self.config, self.runtime.native, self
                 )
             else:
+                from pulse.engine.outputs import OutputManager
                 self.outputs = OutputManager(self.config, self)
             for emitter in (self.scenes, self.audio, self.outputs):
                 emitter.error.connect(self.error)
