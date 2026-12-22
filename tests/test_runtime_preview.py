@@ -152,3 +152,23 @@ def test_apply_video_uses_new_output_fps_for_preview_divisor(monkeypatch):
     runtime.apply_video(VideoConfig(fps=60))
 
     assert installed == [(None, 60)]
+
+
+
+def test_glib_pump_respects_time_budget(monkeypatch):
+    class FakeGLib:
+        def __init__(self):
+            self.calls = 0
+
+        def g_main_context_iteration(self, _context, _may_block):
+            self.calls += 1
+            return 1
+
+    fake_glib = FakeGLib()
+    monkeypatch.setattr(runtime_module, "_glib", fake_glib)
+    monkeypatch.setattr(runtime_module.platform, "system", lambda: "Linux")
+    ticks = iter((0, 0, 1_000_000, 2_000_000, 3_000_000))
+    monkeypatch.setattr(runtime_module.time, "monotonic_ns", lambda: next(ticks))
+
+    assert runtime_module.pump_glib_events(time_budget_ms=2.0) == 2
+    assert fake_glib.calls == 2
