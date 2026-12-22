@@ -15,7 +15,6 @@ from pulse import paths
 from pulse.config import AppConfig, atomic_write_text
 from pulse.engine.audio import AudioManager
 from pulse.engine.outputs import OutputManager
-from pulse.engine.runtime import ObsRuntime
 from pulse.engine.scenes import DEFAULT_SCENE_NAME, SceneCollection
 
 log = logging.getLogger(__name__)
@@ -40,6 +39,7 @@ class Studio(QObject):
             self.runtime = NativeObsRuntime(config)
             log.info("Используется нативный C Engine")
         else:
+            from pulse.engine.runtime import ObsRuntime
             self.runtime = ObsRuntime(config)
         self.scenes: SceneCollection | None = None
         self.audio: AudioManager | None = None
