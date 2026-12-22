@@ -1,0 +1,111 @@
+"""ObsRuntime implementation backed by the native Pulse C Engine.
+
+The existing PySide6 preview bridge and Python managers remain reusable while
+the C ABI progressively replaces their pylibobs object operations.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+
+from pulse.engine.runtime import ObsRuntime
+from pulse.native_engine import NativeEngine
+
+log = logging.getLogger(__name__)
+
+
+class NativeObsRuntime(ObsRuntime):
+    """Use C Engine for libobs lifecycle while retaining the existing preview bridge."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.native: NativeEngine | None = None
+
+    @property
+    def version(self) -> str:
+        return self.native.version if self.native is not None and self.native.started else ""
+
+    def start(self) -> None:
+        if self._started:
+            return
+
+        native = NativeEngine()
+        wayland = False
+        if __import__("platform").system() == "Linux":
+            import os
+            wayland = bool(
+                os.environ.get("WAYLAND_DISPLAY")
+                or os.environ.get("XDG_SESSION_TYPE") == "wayland"
+            )
+
+        video = self.config.video
+        audio = self.config.audio
+        try:
+            self.native = native
+            self.module_summary = native.start(
+                base_size=(video.base_width, video.base_height),
+                output_size=video.output_size,
+                fps=video.fps,
+                sample_rate=audio.sample_rate,
+                stereo=audio.stereo,
+                scale_type=video.scale_type,
+                graphics_module="libobs-opengl",
+                wayland=wayland,
+            )
+            self.failed_modules = []
+            self.canvas_size = (video.base_width, video.base_height)
+            self.output_size = video.output_size
+            self._started = True
+            if not self.native.input_types():
+                raise RuntimeError(
+                    "C Engine запустил libobs, но список типов источников пуст."
+                )
+            self._install_preview_callback()
+        except Exception:
+            self._started = False
+            self._remove_preview_callback()
+            native.shutdown()
+            self.native = None
+            raise
+
+    def _reset_video(self, video) -> None:
+        if self.native is None or not self.native.started:
+            raise RuntimeError("Нативный C Engine не запущен.")
+        self.native.reset_video(
+            base_size=(video.base_width, video.base_height),
+            output_size=video.output_size,
+            fps=video.fps,
+            scale_type=video.scale_type,
+        )
+        self.canvas_size = (video.base_width, video.base_height)
+        self.output_size = video.output_size
+
+    def _reset_audio(self, audio) -> None:
+        if self.native is None or not self.native.started:
+            raise RuntimeError("Нативный C Engine не запущен.")
+        self.native.reset_audio(audio.sample_rate, audio.stereo)
+
+    def stats(self):
+        current = super().stats()
+        if self.native is None or not self.native.started:
+            return current
+        native = self.native.runtime_stats()
+        return dataclasses.replace(
+            current,
+            fps=float(native["fps"]),
+            frame_time_ms=float(native["frame_time_ns"]) / 1_000_000,
+            lagged_frames=int(native["lagged_frames"]),
+            total_frames=int(native["total_frames"]),
+        )
+
+    def shutdown(self) -> None:
+        if not self._started and self.native is None:
+            return
+        self._started = False
+        self._remove_preview_callback()
+        if self.native is not None:
+            try:
+                self.native.shutdown()
+            finally:
+                self.native = None
