@@ -1454,6 +1454,30 @@ pulse_engine_result_t pulse_engine_set_audio_channel(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_source_get_audio_state(
+    const pulse_source_t *source, int *out_muted, int *out_monitoring,
+    uint32_t *out_mixers, float *out_volume)
+{
+    if (source == NULL || source->ptr == NULL || out_muted == NULL ||
+        out_monitoring == NULL || out_mixers == NULL || out_volume == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_muted = obs_source_muted(source->ptr) ? 1 : 0;
+    *out_monitoring = obs_source_get_monitoring_enabled(source->ptr) ? 1 : 0;
+    *out_mixers = obs_source_get_audio_mixers(source->ptr);
+    *out_volume = obs_source_get_volume(source->ptr);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_get_dimensions(
+    const pulse_source_t *source, uint32_t *out_width, uint32_t *out_height)
+{
+    if (source == NULL || source->ptr == NULL || out_width == NULL || out_height == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_width = obs_source_get_width(source->ptr);
+    *out_height = obs_source_get_height(source->ptr);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_set_muted(pulse_source_t *source, int muted)
 {
     if (source == NULL || source->ptr == NULL)
