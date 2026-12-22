@@ -185,9 +185,11 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_reset_video(
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_reset_audio(
     pulse_engine_t *engine, uint32_t sample_rate, pulse_engine_speakers_t speakers);
 /*
- * Raw video callback bridge. frame is an opaque pointer to libobs struct
- * video_data and is valid only for the duration of the callback. The callback
- * must not retain it; copy any required plane data before returning.
+ * Raw video callback bridge. The callback runs on libobs' video thread.
+ * frame is an opaque pointer to libobs struct video_data and is valid only
+ * for the duration of the callback. The callback must not retain it; copy
+ * required plane data before returning. Remove the callback before resetting
+ * video. The engine also removes it automatically during shutdown.
  */
 typedef void (*pulse_engine_raw_video_callback_t)(
     void *param, const void *frame);
