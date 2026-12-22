@@ -1,0 +1,226 @@
+"""Фасад движка: связывает libobs, сцены, звук, выводы и хранение коллекций сцен."""
+
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import re
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+from pulse import paths
+from pulse.config import AppConfig, atomic_write_text
+from pulse.engine.audio import AudioManager
+from pulse.engine.outputs import OutputManager
+from pulse.engine.runtime import ObsRuntime
+from pulse.engine.scenes import DEFAULT_SCENE_NAME, SceneCollection
+
+log = logging.getLogger(__name__)
+
+COLLECTION_FORMAT = 1
+DEFAULT_COLLECTION = "default"
+_BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+class Studio(QObject):
+    video_reset = Signal()            # изменились разрешение/FPS холста
+    collection_changed = Signal()     # открыта другая коллекция сцен
+    notice = Signal(str)              # сообщение для строки состояния
+    error = Signal(str)
+
+    def __init__(self, config: AppConfig, parent=None):
+        super().__init__(parent)
+        self.config = config
+        self.runtime = ObsRuntime(config)
+        self.scenes: SceneCollection | None = None
+        self.audio: AudioManager | None = None
+        self.outputs: OutputManager | None = None
+        self.collection_name = config.ui.last_collection or DEFAULT_COLLECTION
+        self.restart_required = False
+        self._loading = False
+
+    # ==================================================================
+    # Запуск / остановка
+    # ==================================================================
+
+    def start(self) -> None:
+        self.runtime.start()
+        self.scenes = SceneCollection(self.runtime.canvas_size, self)
+        self.audio = AudioManager(self.scenes, self.config.audio, self)
+        self.outputs = OutputManager(self.config, self)
+        for emitter in (self.scenes, self.audio, self.outputs):
+            emitter.error.connect(self.error)
+        self._open_collection(self.collection_name)
+
+    def shutdown(self) -> None:
+        if self.outputs is not None:
+            self.outputs.stop_all_blocking()
+        if self.scenes is not None:
+            try:
+                self.save_collection()
+            except Exception:
+                log.exception("Не удалось сохранить коллекцию сцен")
+        if self.audio is not None:
+            self.audio.shutdown()
+        if self.scenes is not None:
+            self.scenes.shutdown()
+        self.runtime.shutdown()
+
+    # ==================================================================
+    # Коллекции сцен
+    # ==================================================================
+
+    @staticmethod
+    def collection_path(name: str) -> Path:
+        safe = _BAD_NAME.sub("_", name).strip() or DEFAULT_COLLECTION
+        return paths.collections_dir() / f"{safe}.json"
+
+    @staticmethod
+    def list_collections() -> list[str]:
+        names = sorted(p.stem for p in paths.collections_dir().glob("*.json"))
+        return names or [DEFAULT_COLLECTION]
+
+    def _snapshot(self) -> dict:
+        data = {"format": COLLECTION_FORMAT}
+        data.update(self.scenes.serialize())
+        data["audio_channels"] = self.audio.channel_map()
+        return data
+
+    def save_collection(self) -> None:
+        if self._loading or self.scenes is None or self.scenes.current_scene is None:
+            return
+        atomic_write_text(
+            self.collection_path(self.collection_name),
+            json.dumps(self._snapshot(), ensure_ascii=False, indent=1),
+        )
+
+    def _open_collection(self, name: str) -> None:
+        self._loading = True
+        try:
+            self.collection_name = name
+            data = self._read_file(self.collection_path(name))
+            self.audio.clear_globals()
+            if data is not None:
+                leftovers = self.scenes.restore(data)
+                self.audio.claim(leftovers, data.get("audio_channels", {}))
+            else:
+                self.scenes.clear()
+                self.scenes.create_scene(DEFAULT_SCENE_NAME)
+            self.audio.ensure_defaults()
+        finally:
+            self._loading = False
+        self.config.ui.last_collection = name
+        self.collection_changed.emit()
+
+    @staticmethod
+    def _read_file(path: Path) -> dict | None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            log.warning("Коллекция %s повреждена: %s", path, exc)
+            return None
+        return data if isinstance(data, dict) and isinstance(data.get("sources"), list) else None
+
+    def switch_collection(self, name: str) -> None:
+        if name == self.collection_name:
+            return
+        self.save_collection()
+        self._open_collection(name)
+        self.notice.emit(f"Коллекция сцен: {name}")
+
+    def new_collection(self, name: str) -> bool:
+        name = _BAD_NAME.sub("_", name).strip()
+        if not name or self.collection_path(name).exists():
+            self.error.emit("Коллекция с таким именем уже существует или имя пустое.")
+            return False
+        self.save_collection()
+        self.collection_name = name
+        self._loading = True
+        try:
+            self.audio.clear_globals()
+            self.scenes.clear()
+            self.scenes.create_scene(DEFAULT_SCENE_NAME)
+            self.audio.ensure_defaults()
+        finally:
+            self._loading = False
+        self.config.ui.last_collection = name
+        self.save_collection()
+        self.collection_changed.emit()
+        return True
+
+    def delete_collection(self, name: str) -> bool:
+        if name == self.collection_name or len(self.list_collections()) <= 1:
+            self.error.emit("Нельзя удалить текущую или единственную коллекцию.")
+            return False
+        try:
+            self.collection_path(name).unlink()
+        except OSError as exc:
+            self.error.emit(str(exc))
+            return False
+        return True
+
+    def export_collection(self, target: Path) -> None:
+        atomic_write_text(target, json.dumps(self._snapshot(), ensure_ascii=False, indent=1))
+
+    def import_collection(self, source: Path) -> bool:
+        data = self._read_file(source)
+        if data is None:
+            self.error.emit("Файл не похож на коллекцию сцен Pulse.")
+            return False
+        name = self._free_collection_name(source.stem)
+        atomic_write_text(self.collection_path(name), json.dumps(data, ensure_ascii=False, indent=1))
+        self.switch_collection(name)
+        return True
+
+    def _free_collection_name(self, base: str) -> str:
+        base = _BAD_NAME.sub("_", base).strip() or DEFAULT_COLLECTION
+        name, index = base, 2
+        while self.collection_path(name).exists():
+            name = f"{base} {index}"
+            index += 1
+        return name
+
+    # ==================================================================
+    # Применение настроек
+    # ==================================================================
+
+    def apply_settings(self, new: AppConfig) -> list[str]:
+        """Применить новую конфигурацию. Возвращает список предупреждений."""
+        notes: list[str] = []
+        new.sanitize()
+        old = self.config
+
+        video_changed = (
+            copy.deepcopy(old.video) != new.video
+        )
+        if video_changed:
+            if self.outputs.is_busy():
+                notes.append("Разрешение и FPS нельзя менять во время записи или трансляции — "
+                             "параметры видео не применены.")
+                new.video = copy.deepcopy(old.video)
+            else:
+                try:
+                    self.runtime.apply_video(new.video)
+                    self.scenes.set_canvas_size(self.runtime.canvas_size)
+                    self.video_reset.emit()
+                except RuntimeError as exc:
+                    notes.append(f"Не удалось применить параметры видео: {exc}")
+                    new.video = copy.deepcopy(old.video)
+
+        if (new.audio.sample_rate, new.audio.stereo) != (old.audio.sample_rate, old.audio.stereo):
+            self.restart_required = True
+            notes.append("Частота дискретизации и число каналов применятся после перезапуска Pulse.")
+
+        old.general = new.general
+        old.video = new.video
+        old.audio = new.audio
+        old.record = new.record
+        old.stream = new.stream
+        old.hotkeys = new.hotkeys
+        self.audio.apply_config(old.audio)
+        old.save()
+        return notes
