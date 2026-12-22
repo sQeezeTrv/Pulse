@@ -72,7 +72,8 @@ class AudioManager(QObject):
         self._globals: dict[int, Source] = {}
         self._entries: dict[str, AudioEntry] = {}
         self._order: list[str] = []
-        scenes.scene_switched.connect(lambda _name: self.refresh())
+        # switch_scene() always emits items_changed after scene_switched;
+        # listening to both signals refreshes the mixer twice per switch.
         scenes.items_changed.connect(self.refresh)
 
     # ==================================================================
