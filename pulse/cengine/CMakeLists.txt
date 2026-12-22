@@ -30,9 +30,9 @@ target_link_libraries(pulse_cengine
         PkgConfig::LIBOBS
 )
 
-target_compile_options(pulse_cengine PRIVATE
-    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(pulse_cengine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 add_executable(pulse_cengine_smoke
     src/smoke.c
