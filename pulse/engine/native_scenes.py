@@ -7,8 +7,9 @@ import time
 from dataclasses import dataclass, replace
 from typing import Any
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import Signal
 from pulse.engine.obs_types import Alignment, BoundsType
+from pulse.engine.scene_base import SceneCollectionBase
 
 from pulse.engine import geometry
 from pulse.engine.util import name_taken, unique_name
@@ -193,7 +194,7 @@ class NativeItemRef:
         return self.item.box()
 
 
-class NativeSceneCollection(QObject):
+class NativeSceneCollection(SceneCollectionBase):
     """Same UI-facing contract as SceneCollection, implemented via native C ABI."""
 
     scenes_changed = Signal()
