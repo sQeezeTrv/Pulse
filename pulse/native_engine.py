@@ -174,14 +174,44 @@ class NativeOutput:
             self._require(), retry_count, retry_seconds
         ))
 
-    def start(self) -> None:
+    def start(self) -> bool:
         self._engine._check(self._engine._lib.pulse_engine_output_start(self._require()))
+        return True
 
-    def stop(self) -> None:
+    def stop(self, wait: bool = False) -> None:
+        del wait
         self._engine._check(self._engine._lib.pulse_engine_output_stop(self._require()))
 
     def force_stop(self) -> None:
         self._engine._check(self._engine._lib.pulse_engine_output_force_stop(self._require()))
+
+    @property
+    def active(self) -> bool:
+        return bool(self.stats()["active"])
+
+    @property
+    def reconnecting(self) -> bool:
+        return bool(self.stats()["reconnecting"])
+
+    @property
+    def total_bytes(self) -> int:
+        return int(self.stats()["total_bytes"])
+
+    @property
+    def frames_dropped(self) -> int:
+        return int(self.stats()["frames_dropped"])
+
+    @property
+    def total_frames(self) -> int:
+        return int(self.stats()["total_frames"])
+
+    @property
+    def congestion(self) -> float:
+        return float(self.stats()["congestion"])
+
+    @property
+    def last_error(self) -> str:
+        return str(self.stats()["last_error"])
 
     def stats(self) -> dict[str, Any]:
         active = ctypes.c_int()
