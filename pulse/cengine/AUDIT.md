@@ -94,7 +94,7 @@ C Engine должен заменить управляющий слой Pulse, а
 
 Автоматический выбор видеокодировщика фильтрует доступные типы до H.264-кандидатов и пробует их по приоритету. Сигналы libobs переводятся в состояния starting/active/reconnecting/stopping/idle; скорость оценивается по приросту total_bytes.
 
-**Критичная зона для дальнейшей проверки:** при таймауте остановки/запуска код вызывает `force_stop()`, а затем завершает job и освобождает Output/Encoder/Service. Нужно подтвердить контракт `force_stop()`: гарантирует ли он, что output больше не использует encoder/service и callbacks больше не обращаются к job. Если гарантия не абсолютная, немедленное освобождение может привести к use-after-free. Это один из первых пунктов углублённого аудита до переноса.
+**Проверка контракта остановки (исходники pylibobs и libobs):** `Output.force_stop()` только вызывает `obs_output_force_stop()` и сам не ждёт завершения. `Output.release()` при активном output также вызывает force-stop, затем `obs_output_release()`. В libobs `obs_output_destroy()` ожидает `stopping_event` и присоединяет завершающий поток захвата данных до уничтожения implementation data и освобождения связанных encoder refs. Поэтому исходный код libobs предусматривает барьер при уничтожении; утверждать, что текущий порядок автоматически вызывает use-after-free, нельзя. Реальный оставшийся риск другой: таймаут `OutputManager` не является строгой верхней границей времени завершения — последующий `release()` может ждать завершения output внутри libobs. Это нужно проверить на используемых muxer/RTMP-плагинах и не выполнять потенциально блокирующее уничтожение в GUI-потоке. Signal `stop` остаётся надёжным событием завершения для обычного управления состоянием.
 
 ### 3.5 Studio и коллекции
 
@@ -177,3 +177,38 @@ UI сейчас тесно связан с Python-объектами managers и
 - `pyproject.toml`, `requirements.txt`, `setup.py`
 - Текущие тесты в `tests/`
 
+
+
+## 9. Уточнения после изучения pylibobs и актуального libobs
+
+### 9.1 Владение Output
+
+- Python `Output.force_stop()` не является wait/barrier.
+- `Output.release()` вызывает force-stop, если output ещё активен, затем освобождает strong reference.
+- В актуальном libobs `obs_output_destroy()` ждёт `stopping_event`; если завершается поток end-data-capture, он также присоединяется до освобождения implementation data и encoder refs.
+- Следовательно, нельзя на основании одного вызова `force_stop()` заявлять, что остановка завершена. Но и прежний вывод о безусловном use-after-free был бы слишком сильным: destructor libobs содержит собственную синхронизацию.
+- Практический риск текущего менеджера — потенциально блокирующий `release()` после истечения таймаута. Нужно проверить конкретные output plugins и вынести ожидание/teardown из GUI-потока, если оно действительно может задерживаться.
+
+### 9.2 Точный контракт текущего runtime
+
+`ObsRuntime.start()` использует следующие параметры:
+- NV12, GPU conversion enabled;
+- базовый размер из `VideoConfig`;
+- output size рассчитывается с сохранением aspect ratio и округлением до чётных размеров;
+- FPS: `fps_num = config.video.fps`, `fps_den = 1`;
+- масштабирование: bicubic/bilinear/lanczos/area;
+- sample rate: 44.1 или 48 kHz;
+- mono/stereo;
+- на Linux Wayland выбирается `OBS_NIX_PLATFORM_WAYLAND` до `obs_reset_video()`.
+
+`pylibobs.OBSContext.set_video()` также удерживает backing buffer для `graphics_module`, потому что libobs может сохранить указатель из `obs_video_info`. C Engine теперь копирует это имя и хранит до `obs_shutdown()`.
+
+### 9.3 Загрузка модулей — отдельная задача
+
+Нельзя просто полагаться на `obs_load_all_modules()`: pylibobs явно учитывает OBS 33, где старый автоматический сканер не выполняет прежнюю загрузку. Его реализация обнаруживает plugin binaries и вручную вызывает `obs_open_module()` + `obs_init_module()`, пропуская Qt frontend plugins, затем вызывает `obs_post_load_modules()`.
+
+Следующий C этап должен выбрать и реализовать совместимый способ discovery:
+- либо передавать список найденных plugin paths через ABI от host/launcher;
+- либо перенести discovery в C с учётом платформенных путей, исключений и фильтрации Qt frontend modules.
+
+Не следует добавлять один `obs_load_all_modules()` и считать этап завершённым.
