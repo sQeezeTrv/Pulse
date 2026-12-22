@@ -131,8 +131,16 @@ class AudioManager(QObject):
         except RuntimeError as exc:
             self.error.emit(f"Аудиовход «{name}» недоступен: {exc}")
             return
+        try:
+            get_lib().obs_set_output_source(channel, source._ptr)
+        except Exception as exc:
+            # Do not publish a source as active until libobs accepts it.
+            # Otherwise the mixer keeps a stale entry and the native source
+            # reference leaks after a failed channel assignment.
+            dispose_source(source)
+            self.error.emit(f"Не удалось подключить аудиовход «{name}»: {exc}")
+            return
         self._globals[channel] = source
-        get_lib().obs_set_output_source(channel, source._ptr)
 
     def _remove_global(self, channel: int) -> None:
         source = self._globals.pop(channel, None)
