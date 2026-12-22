@@ -11,18 +11,6 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from pylibobs import (
-    AudioEncoder,
-    EncoderCaps,
-    Output,
-    Service,
-    VideoEncoder,
-    enum_encoder_types,
-    get_encoder_caps,
-    get_encoder_display_name,
-)
-from pylibobs._ffi import get_lib
-
 from pulse.config import AppConfig, EncoderConfig
 from pulse.engine.states import (
     STATE_ACTIVE, STATE_IDLE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING,
@@ -58,11 +46,17 @@ _FILENAME_BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 def _encoder_type(encoder_id: str) -> int:
     """0 — аудио, 1 — видео."""
+    from pylibobs._ffi import get_lib
+
     return int(get_lib().obs_get_encoder_type(encoder_id.encode()))
 
 
 def list_encoders(video: bool) -> list[tuple[str, str]]:
     """Доступные неустаревшие кодировщики [(id, название)]."""
+    from pylibobs import (
+        EncoderCaps, enum_encoder_types, get_encoder_caps, get_encoder_display_name,
+    )
+
     result = []
     for encoder_id in enum_encoder_types():
         if (_encoder_type(encoder_id) == 1) != video:
@@ -213,6 +207,8 @@ class OutputManager(QObject):
     # ------------------------------------------------------------------
 
     def start_recording(self) -> bool:
+        from pylibobs import Output
+
         if "record" in self._jobs:
             return False
         rec = self.config.record
@@ -253,6 +249,8 @@ class OutputManager(QObject):
     # ------------------------------------------------------------------
 
     def start_streaming(self) -> bool:
+        from pylibobs import Output, Service
+
         if "stream" in self._jobs:
             return False
         stream = self.config.stream
@@ -287,6 +285,8 @@ class OutputManager(QObject):
 
     @staticmethod
     def _make_encoders(cfg: EncoderConfig, label: str) -> tuple[VideoEncoder, AudioEncoder]:
+        from pylibobs import AudioEncoder, VideoEncoder
+
         candidates = video_encoder_candidates(cfg.video_encoder)
         venc = None
         encoder_id = ""
