@@ -46,6 +46,7 @@ class _Transform(ctypes.Structure):
         ("alignment", ctypes.c_uint32),
         ("bounds_type", ctypes.c_int32),
         ("bounds_alignment", ctypes.c_uint32),
+        ("bounds_crop", ctypes.c_int32),
         ("bounds_width", ctypes.c_double),
         ("bounds_height", ctypes.c_double),
         ("crop_left", ctypes.c_int32),
@@ -502,6 +503,13 @@ class NativeScene:
             })
         return result
 
+    def box(self, item_id: int) -> list[tuple[float, float]]:
+        values = (ctypes.c_double * 8)()
+        self._engine._check(self._engine._lib.pulse_engine_scene_get_item_box(
+            self._require(), item_id, values
+        ))
+        return [(values[index], values[index + 1]) for index in range(0, 8, 2)]
+
     def get_transform(self, item_id: int) -> dict[str, float | int]:
         value = _Transform()
         value.struct_size = ctypes.sizeof(_Transform)
@@ -841,6 +849,10 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_int64, ctypes.c_int32
         ]
         lib.pulse_engine_scene_set_item_order.restype = ctypes.c_int
+        lib.pulse_engine_scene_get_item_box.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_double)
+        ]
+        lib.pulse_engine_scene_get_item_box.restype = ctypes.c_int
         lib.pulse_engine_scene_get_item_transform.argtypes = [
             ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(_Transform)
         ]
