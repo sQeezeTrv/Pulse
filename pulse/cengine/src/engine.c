@@ -162,6 +162,26 @@ static void meter_updated(
     atomic_flag_clear_explicit(&meter->lock, memory_order_release);
 }
 
+static void remove_registered_sources(pulse_engine_t *engine)
+{
+    struct pulse_scene *scene;
+    struct pulse_source *source;
+
+    /*
+     * obs_load_sources() registers loaded objects in libobs globally.
+     * Releasing our references alone does not remove those objects.
+     */
+    for (scene = engine->scenes; scene != NULL; scene = scene->next) {
+        if (scene->ptr != NULL)
+            obs_source_remove(obs_scene_get_source(scene->ptr));
+    }
+
+    for (source = engine->sources; source != NULL; source = source->next) {
+        if (source->ptr != NULL)
+            obs_source_remove(source->ptr);
+    }
+}
+
 static void release_all_objects(pulse_engine_t *engine)
 {
     struct pulse_scene *scene = engine->scenes;
@@ -1106,7 +1126,8 @@ pulse_engine_result_t pulse_engine_load_sources_json(
 
     if (context.allocation_failed) {
         (void)pulse_engine_remove_raw_video_callback(engine);
-    release_all_objects(engine);
+        remove_registered_sources(engine);
+        release_all_objects(engine);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
 
