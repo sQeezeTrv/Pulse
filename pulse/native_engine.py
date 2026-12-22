@@ -795,6 +795,14 @@ class NativeScene:
     def set_program(self) -> None:
         self._engine._check(self._engine._lib.pulse_engine_scene_set_program(self._require()))
 
+    def clear(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_scene_clear(self._require()))
+
+    def remove(self) -> None:
+        if self._pointer:
+            self._engine._check(self._engine._lib.pulse_engine_scene_remove(self._require()))
+            self._pointer = None
+
     def release(self) -> None:
         if self._pointer:
             self._engine._lib.pulse_engine_scene_release(self._pointer)
