@@ -117,10 +117,12 @@ class Studio(QObject):
         )
 
     def _open_collection(self, name: str) -> None:
+        # Validate the file before changing the active collection. A damaged
+        # collection must never be mistaken for a new, empty one.
+        data = self._read_file(self.collection_path(name))
         self._loading = True
         try:
             self.collection_name = name
-            data = self._read_file(self.collection_path(name))
             self.audio.clear_globals()
             if data is not None:
                 leftovers = self.scenes.restore(data)
@@ -141,9 +143,10 @@ class Studio(QObject):
         except FileNotFoundError:
             return None
         except (OSError, ValueError) as exc:
-            log.warning("Коллекция %s повреждена: %s", path, exc)
-            return None
-        return data if isinstance(data, dict) and isinstance(data.get("sources"), list) else None
+            raise ValueError(f"Не удалось прочитать коллекцию «{path.stem}»: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
+            raise ValueError(f"Файл «{path.name}» не имеет корректного формата коллекции Pulse.")
+        return data
 
     def switch_collection(self, name: str) -> None:
         if name == self.collection_name:
@@ -187,7 +190,11 @@ class Studio(QObject):
         atomic_write_text(target, json.dumps(self._snapshot(), ensure_ascii=False, indent=1))
 
     def import_collection(self, source: Path) -> bool:
-        data = self._read_file(source)
+        try:
+            data = self._read_file(source)
+        except (OSError, ValueError) as exc:
+            self.error.emit(str(exc))
+            return False
         if data is None:
             self.error.emit("Файл не похож на коллекцию сцен Pulse.")
             return False
