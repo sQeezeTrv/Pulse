@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+
 def _legacy_bindings():
     """Load pylibobs only when a legacy catalog query is actually requested."""
     from pylibobs import (
@@ -87,9 +88,10 @@ def icon_for(type_id: str) -> str:
 def output_flags(type_id: str, engine=None) -> int:
     """Return source output flags, using the native engine when supplied."""
     if engine is not None:
-        for item in engine.catalog("filter") + engine.catalog("input") + engine.catalog("transition"):
-            if item["id"] == type_id:
-                return int(item["flags"])
+        for category in ("input", "filter", "transition"):
+            for item in engine.catalog(category):
+                if item["id"] == type_id:
+                    return int(item["flags"])
         return 0
     *_, get_lib = _legacy_bindings()
     return int(get_lib().obs_get_source_output_flags(type_id.encode()))
@@ -100,20 +102,36 @@ def _version(type_id: str) -> int:
     return int(match.group(1)) if match else 1
 
 
-def list_input_types() -> list[SourceType]:
+def list_input_types(engine=None) -> list[SourceType]:
     """Все доступные типы источников без устаревших и дубликатов версий."""
-    _, enum_input_types2, _, get_source_display_name, _ = _legacy_bindings()
-    best: dict[str, str] = {}
-    for item in enum_input_types2():
-        if item.unversioned_id in _HIDDEN_TYPES or item.id in _HIDDEN_TYPES:
+    if engine is not None:
+        entries = engine.input_types()
+        get_name = lambda item: item["name"]
+        get_id = lambda item: item["id"]
+        get_base = lambda item: item["unversioned_id"]
+        get_flags = lambda item: int(item["flags"])
+    else:
+        _, enum_input_types2, _, get_source_display_name, _ = _legacy_bindings()
+        entries = enum_input_types2()
+        get_name = lambda item: get_source_display_name(item.id) or item.id
+        get_id = lambda item: item.id
+        get_base = lambda item: item.unversioned_id
+        get_flags = lambda item: output_flags(item.id)
+
+    best: dict[str, object] = {}
+    for item in entries:
+        type_id = get_id(item)
+        base_id = get_base(item)
+        if base_id in _HIDDEN_TYPES or type_id in _HIDDEN_TYPES:
             continue
-        current = best.get(item.unversioned_id)
-        if current is None or _version(item.id) > _version(current):
-            best[item.unversioned_id] = item.id
+        current = best.get(base_id)
+        if current is None or _version(type_id) > _version(get_id(current)):
+            best[base_id] = item
 
     result: list[SourceType] = []
-    for type_id in best.values():
-        flags = output_flags(type_id)
+    for item in best.values():
+        type_id = get_id(item)
+        flags = get_flags(item) if engine is not None else get_flags(item)
         if flags & (FLAG_DEPRECATED | FLAG_CAP_DISABLED):
             continue
         has_video = bool(flags & FLAG_VIDEO)
@@ -132,7 +150,7 @@ def list_input_types() -> list[SourceType]:
         result.append(
             SourceType(
                 id=type_id,
-                name=get_source_display_name(type_id) or type_id,
+                name=get_name(item) or type_id,
                 category=category,
                 icon=icon_for(type_id),
                 has_video=has_video,
