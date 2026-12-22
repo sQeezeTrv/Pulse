@@ -175,6 +175,7 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_get_obs_version(
 );
 
 typedef struct pulse_engine_transform {
+    uint32_t struct_size;
     double position_x;
     double position_y;
     double scale_x;
