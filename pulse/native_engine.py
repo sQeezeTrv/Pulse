@@ -258,6 +258,9 @@ class NativeScene:
             self._require(), item_id, position
         ))
 
+    def set_program(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_scene_set_program(self._require()))
+
     def release(self) -> None:
         if self._pointer:
             self._engine._lib.pulse_engine_scene_release(self._pointer)
@@ -307,6 +310,20 @@ class NativeEngine:
         lib.pulse_engine_shutdown.restype = ctypes.c_int
         lib.pulse_engine_destroy.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_destroy.restype = None
+        lib.pulse_engine_input_type_count.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_input_type_count.restype = ctypes.c_int
+        lib.pulse_engine_input_type_get.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32,
+            ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        lib.pulse_engine_input_type_get.restype = ctypes.c_int
+        lib.pulse_engine_scene_set_program.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_set_program.restype = ctypes.c_int
         lib.pulse_engine_scene_create.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
         ]
@@ -445,6 +462,32 @@ class NativeEngine:
             self._lib.pulse_engine_destroy(self._handle)
             self._handle = ctypes.c_void_p()
             raise
+
+    def input_types(self) -> list[dict[str, Any]]:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        count = ctypes.c_uint32()
+        self._check(self._lib.pulse_engine_input_type_count(
+            self._handle, ctypes.byref(count)
+        ))
+        result = []
+        for index in range(count.value):
+            type_id = ctypes.create_string_buffer(256)
+            unversioned = ctypes.create_string_buffer(256)
+            display = ctypes.create_string_buffer(512)
+            flags = ctypes.c_uint32()
+            self._check(self._lib.pulse_engine_input_type_get(
+                self._handle, index,
+                type_id, len(type_id), unversioned, len(unversioned),
+                display, len(display), ctypes.byref(flags),
+            ))
+            result.append({
+                "id": type_id.value.decode("utf-8", errors="replace"),
+                "unversioned_id": unversioned.value.decode("utf-8", errors="replace"),
+                "name": display.value.decode("utf-8", errors="replace"),
+                "flags": flags.value,
+            })
+        return result
 
     def create_scene(self, name: str) -> NativeScene:
         if not self._started:
