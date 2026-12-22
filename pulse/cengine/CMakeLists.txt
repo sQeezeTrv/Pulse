@@ -13,6 +13,15 @@ set(CMAKE_C_EXTENSIONS OFF)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBOBS REQUIRED IMPORTED_TARGET libobs)
 
+# Some libobs pkg-config files omit the nested include directory even though
+# the public headers are installed under <prefix>/include/obs. Locate that
+# directory explicitly instead of relying on distro-specific pkg-config flags.
+find_path(LIBOBS_INCLUDE_DIR
+    NAMES obs.h
+    PATH_SUFFIXES obs
+    REQUIRED
+)
+
 add_library(pulse_cengine SHARED
     src/engine.c
 )
@@ -23,6 +32,8 @@ target_include_directories(pulse_cengine
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${LIBOBS_INCLUDE_DIR}
 )
 
 target_link_libraries(pulse_cengine
