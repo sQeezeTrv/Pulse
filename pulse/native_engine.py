@@ -776,6 +776,11 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float)
         ]
         lib.pulse_engine_audio_fader_get.restype = ctypes.c_int
+        lib.pulse_engine_source_properties_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.c_char_p, ctypes.c_size_t,
+        ]
+        lib.pulse_engine_source_properties_json.restype = ctypes.c_int
         lib.pulse_engine_source_get_settings_json.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
@@ -1202,6 +1207,28 @@ class NativeEngine:
         fader = NativeAudioFader(self, pointer)
         self.faders.append(fader)
         return fader
+
+    def source_properties(
+        self, type_id: str, settings: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        payload = (
+            json.dumps(settings, ensure_ascii=False, separators=(",", ":")).encode()
+            if settings is not None else None
+        )
+        capacity = 8192
+        while capacity <= 16 * 1024 * 1024:
+            buffer = ctypes.create_string_buffer(capacity)
+            result = self._lib.pulse_engine_source_properties_json(
+                self._handle, type_id.encode(), payload, buffer, capacity
+            )
+            if result == 0:
+                return json.loads(buffer.value.decode("utf-8")).get("properties", [])
+            if result != 6:
+                self._check(result)
+            capacity *= 2
+        raise RuntimeError("Схема свойств источника превышает допустимый размер 16 MiB.")
 
     def source_defaults(self, type_id: str) -> dict[str, Any]:
         if not self._started:
