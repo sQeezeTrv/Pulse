@@ -394,7 +394,8 @@ class SourcesPanel(QWidget):
     def build_add_menu(self, parent: QWidget | None = None) -> QMenu:
         menu = QMenu(parent or self)
         current_category = None
-        for source_type in catalog.list_input_types():
+        engine = getattr(self._scenes, "engine", None)
+        for source_type in catalog.list_input_types(engine=engine):
             if source_type.category != current_category:
                 if current_category is not None:
                     menu.addSeparator()
