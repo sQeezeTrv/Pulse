@@ -89,10 +89,9 @@ class NativeObsRuntime(PreviewRuntimeBase):
         if self.native is None or not self.native.started:
             raise RuntimeError("Нативный C Engine не запущен.")
         if PreviewBridge is None:
-            # Keep the source-tree fallback for environments where the optional
-            # extension has not been built yet.
-            super()._install_preview_callback(preview_fps, output_fps)
-            return
+            raise RuntimeError(
+                "Для C Engine требуется собранное расширение pulse._preview_bridge."
+            )
 
         width, height = self._preview_size()
         preview_fps = max(1, int(
@@ -140,10 +139,6 @@ class NativeObsRuntime(PreviewRuntimeBase):
     def _remove_preview_callback(self) -> bool:
         if self._callback is None:
             return True
-        # The optional-extension fallback uses the legacy five-item callback
-        # record and must be removed by the base runtime's libobs adapter.
-        if not isinstance(self._callback, tuple) or len(self._callback) != 2:
-            return super()._remove_preview_callback()
         if self.native is None or not self.native.started:
             self._callback = None
             self._bridge = None
