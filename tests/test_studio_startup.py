@@ -117,3 +117,34 @@ def test_shutdown_attempts_all_cleanup_steps_after_failures(monkeypatch, caplog)
     studio.shutdown()
 
     assert events == ["outputs", "save", "audio", "scenes", "runtime"]
+
+
+def test_shutdown_is_idempotent(monkeypatch):
+    config = type("Config", (), {
+        "ui": type("UI", (), {"last_collection": "default"})(),
+        "audio": object(),
+    })()
+    studio = studio_module.Studio(config)
+    events = []
+
+    class Component:
+        def __init__(self, name):
+            self.name = name
+
+        def cleanup(self):
+            events.append(self.name)
+
+    studio.outputs = type("Outputs", (), {
+        "stop_all_blocking": Component("outputs").cleanup,
+    })()
+    studio.scenes = Component("scenes")
+    studio.audio = Component("audio")
+    studio.runtime = type("Runtime", (), {
+        "shutdown": Component("runtime").cleanup,
+    })()
+    studio.save_collection = lambda: events.append("save")
+
+    studio.shutdown()
+    studio.shutdown()
+
+    assert events == ["outputs", "save", "audio", "scenes", "runtime"]
