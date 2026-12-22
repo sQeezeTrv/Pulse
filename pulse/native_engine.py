@@ -1,0 +1,400 @@
+"""ctypes host adapter for the Pulse native C Engine.
+
+The adapter owns the C engine handle and exposes Python objects rather than
+raw libobs pointers. It is intentionally independent from the legacy
+pylibobs runtime until the full backend migration is ready.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import platform
+from pathlib import Path
+from typing import Any
+
+from pulse import bootstrap, paths
+from pulse.module_discovery import discover_obs_modules
+
+
+class _MediaConfig(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32),
+        ("graphics_module", ctypes.c_char_p),
+        ("base_width", ctypes.c_uint32),
+        ("base_height", ctypes.c_uint32),
+        ("output_width", ctypes.c_uint32),
+        ("output_height", ctypes.c_uint32),
+        ("fps_num", ctypes.c_uint32),
+        ("fps_den", ctypes.c_uint32),
+        ("sample_rate", ctypes.c_uint32),
+        ("scale_type", ctypes.c_int),
+        ("speakers", ctypes.c_int),
+        ("nix_platform", ctypes.c_int),
+    ]
+
+
+class _Module(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32),
+        ("name", ctypes.c_char_p),
+        ("binary_path", ctypes.c_char_p),
+        ("data_path", ctypes.c_char_p),
+    ]
+
+
+class _ModuleSummary(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32),
+        ("discovered", ctypes.c_uint32),
+        ("loaded", ctypes.c_uint32),
+        ("already_loaded", ctypes.c_uint32),
+        ("skipped", ctypes.c_uint32),
+        ("failed", ctypes.c_uint32),
+    ]
+
+
+_SCALE_TYPES = {
+    "disable": 0,
+    "point": 1,
+    "bicubic": 2,
+    "bilinear": 3,
+    "lanczos": 4,
+    "area": 5,
+}
+
+
+def _native_library_path() -> Path:
+    override = os.environ.get("PULSE_CENGINE_PATH")
+    if override:
+        path = Path(override).expanduser()
+        if path.is_file():
+            return path
+        raise FileNotFoundError(f"PULSE_CENGINE_PATH не указывает на файл: {path}")
+
+    root = Path(__file__).resolve().parents[1]
+    if platform.system() == "Windows":
+        names = ("pulse_cengine.dll",)
+    elif platform.system() == "Darwin":
+        names = ("libpulse_cengine.dylib",)
+    else:
+        names = ("libpulse_cengine.so",)
+
+    candidates = [
+        root / "build" / "cengine" / name for name in names
+    ] + [
+        root / "pulse" / "cengine" / "build" / name for name in names
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(
+        "Нативный Pulse C Engine не найден. Соберите pulse/cengine и/или "
+        "задайте PULSE_CENGINE_PATH."
+    )
+
+
+class NativeSource:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_source_release(self._pointer)
+            self._pointer = None
+
+    def _require(self) -> ctypes.c_void_p:
+        if not self._pointer or not self._engine.started:
+            raise RuntimeError("Источник больше не действителен.")
+        return self._pointer
+
+
+class NativeScene:
+    def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
+        self._engine = engine
+        self._pointer = pointer
+
+    def _require(self) -> ctypes.c_void_p:
+        if not self._pointer or not self._engine.started:
+            raise RuntimeError("Сцена больше не действительна.")
+        return self._pointer
+
+    @property
+    def name(self) -> str:
+        buffer = ctypes.create_string_buffer(1024)
+        self._engine._check(
+            self._engine._lib.pulse_engine_scene_get_name(
+                self._require(), buffer, len(buffer)
+            )
+        )
+        return buffer.value.decode("utf-8", errors="replace")
+
+    def add_source(self, source: NativeSource) -> int:
+        if source._engine is not self._engine:
+            raise ValueError("Нельзя добавлять источник из другого экземпляра движка.")
+        item_id = ctypes.c_int64()
+        self._engine._check(
+            self._engine._lib.pulse_engine_scene_add_source(
+                self._require(), source._require(), ctypes.byref(item_id)
+            )
+        )
+        return item_id.value
+
+    def remove_item(self, item_id: int) -> None:
+        self._engine._check(
+            self._engine._lib.pulse_engine_scene_remove_item(self._require(), item_id)
+        )
+
+    def set_visible(self, item_id: int, visible: bool) -> None:
+        self._engine._check(
+            self._engine._lib.pulse_engine_scene_set_item_visible(
+                self._require(), item_id, int(visible)
+            )
+        )
+
+    def set_locked(self, item_id: int, locked: bool) -> None:
+        self._engine._check(
+            self._engine._lib.pulse_engine_scene_set_item_locked(
+                self._require(), item_id, int(locked)
+            )
+        )
+
+    def items(self) -> list[dict[str, Any]]:
+        count = ctypes.c_uint32()
+        self._engine._check(
+            self._engine._lib.pulse_engine_scene_get_item_count(
+                self._require(), ctypes.byref(count)
+            )
+        )
+        result = []
+        for index in range(count.value):
+            item_id = ctypes.c_int64()
+            name = ctypes.create_string_buffer(1024)
+            source_type = ctypes.create_string_buffer(256)
+            visible = ctypes.c_int()
+            locked = ctypes.c_int()
+            self._engine._check(
+                self._engine._lib.pulse_engine_scene_get_item(
+                    self._require(), index, ctypes.byref(item_id),
+                    name, len(name), source_type, len(source_type),
+                    ctypes.byref(visible), ctypes.byref(locked),
+                )
+            )
+            result.append({
+                "id": item_id.value,
+                "name": name.value.decode("utf-8", errors="replace"),
+                "type_id": source_type.value.decode("utf-8", errors="replace"),
+                "visible": bool(visible.value),
+                "locked": bool(locked.value),
+            })
+        return result
+
+    def release(self) -> None:
+        if self._pointer:
+            self._engine._lib.pulse_engine_scene_release(self._pointer)
+            self._pointer = None
+
+
+class NativeEngine:
+    """Owner of one process-global libobs context through Pulse C ABI."""
+
+    def __init__(self, *, libobs_path: str | None = None, library_path: str | None = None):
+        self.libobs_path = libobs_path or bootstrap.configure()
+        if not self.libobs_path:
+            raise RuntimeError("Путь к libobs не определён.")
+
+        # Load libobs globally first so the C Engine resolves to the exact same
+        # system library that module discovery uses.
+        mode = getattr(ctypes, "RTLD_GLOBAL", 0)
+        self._libobs = ctypes.CDLL(self.libobs_path, mode=mode)
+        self._lib = ctypes.CDLL(str(Path(library_path) if library_path else _native_library_path()))
+        self._configure_abi()
+        self._handle = ctypes.c_void_p()
+        self._started = False
+        self.scenes: list[NativeScene] = []
+        self.sources: list[NativeSource] = []
+        self.module_summary: dict[str, int] = {}
+
+    def _configure_abi(self) -> None:
+        lib = self._lib
+        lib.pulse_engine_result_string.argtypes = [ctypes.c_int]
+        lib.pulse_engine_result_string.restype = ctypes.c_char_p
+        lib.pulse_engine_create.argtypes = [
+            ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_create.restype = ctypes.c_int
+        lib.pulse_engine_start.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_start.restype = ctypes.c_int
+        lib.pulse_engine_configure_media.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_MediaConfig)
+        ]
+        lib.pulse_engine_configure_media.restype = ctypes.c_int
+        lib.pulse_engine_load_modules.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_Module), ctypes.c_uint32,
+            ctypes.POINTER(_ModuleSummary),
+        ]
+        lib.pulse_engine_load_modules.restype = ctypes.c_int
+        lib.pulse_engine_shutdown.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_shutdown.restype = ctypes.c_int
+        lib.pulse_engine_destroy.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_destroy.restype = None
+        lib.pulse_engine_scene_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_scene_create.restype = ctypes.c_int
+        lib.pulse_engine_scene_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_get_name.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
+        ]
+        lib.pulse_engine_scene_get_name.restype = ctypes.c_int
+        lib.pulse_engine_source_create.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.pulse_engine_source_create.restype = ctypes.c_int
+        lib.pulse_engine_source_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_add_source.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)
+        ]
+        lib.pulse_engine_scene_add_source.restype = ctypes.c_int
+        lib.pulse_engine_scene_remove_item.argtypes = [ctypes.c_void_p, ctypes.c_int64]
+        lib.pulse_engine_scene_remove_item.restype = ctypes.c_int
+        lib.pulse_engine_scene_set_item_visible.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.c_int
+        ]
+        lib.pulse_engine_scene_set_item_visible.restype = ctypes.c_int
+        lib.pulse_engine_scene_set_item_locked.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.c_int
+        ]
+        lib.pulse_engine_scene_set_item_locked.restype = ctypes.c_int
+        lib.pulse_engine_scene_get_item_count.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_scene_get_item_count.restype = ctypes.c_int
+        lib.pulse_engine_scene_get_item.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_int64),
+            ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+        ]
+        lib.pulse_engine_scene_get_item.restype = ctypes.c_int
+
+    def _check(self, result: int) -> None:
+        if result != 0:
+            message = self._lib.pulse_engine_result_string(result)
+            detail = message.decode("utf-8", errors="replace") if message else f"код {result}"
+            raise RuntimeError(f"Pulse C Engine: {detail} (код {result})")
+
+    @property
+    def started(self) -> bool:
+        return self._started
+
+    def start(
+        self,
+        *,
+        base_size: tuple[int, int],
+        output_size: tuple[int, int],
+        fps: int,
+        sample_rate: int,
+        stereo: bool,
+        scale_type: str = "bicubic",
+        graphics_module: str = "libobs-opengl",
+        wayland: bool = False,
+    ) -> dict[str, int]:
+        if self._started:
+            return self.module_summary
+
+        config_path = str(paths.libobs_config_dir()).encode()
+        self._check(self._lib.pulse_engine_create(
+            b"ru-RU", config_path, ctypes.byref(self._handle)
+        ))
+        try:
+            self._check(self._lib.pulse_engine_start(self._handle))
+            media = _MediaConfig(
+                ctypes.sizeof(_MediaConfig),
+                graphics_module.encode(),
+                base_size[0], base_size[1],
+                output_size[0], output_size[1],
+                int(fps), 1, int(sample_rate),
+                _SCALE_TYPES.get(scale_type, 2),
+                2 if stereo else 1,
+                2 if wayland else -1,
+            )
+            self._check(self._lib.pulse_engine_configure_media(
+                self._handle, ctypes.byref(media)
+            ))
+
+            discovered = discover_obs_modules(self.libobs_path)
+            modules = (_Module * len(discovered))()
+            encoded = []
+            for index, (name, binary, data) in enumerate(discovered):
+                values = (name.encode(), binary.encode(), data.encode() if data else None)
+                encoded.append(values)
+                modules[index] = _Module(
+                    ctypes.sizeof(_Module), values[0], values[1], values[2]
+                )
+            summary = _ModuleSummary(ctypes.sizeof(_ModuleSummary))
+            module_ptr = modules if discovered else None
+            result = self._lib.pulse_engine_load_modules(
+                self._handle, module_ptr, len(discovered), ctypes.byref(summary)
+            )
+            self.module_summary = {
+                "discovered": summary.discovered,
+                "loaded": summary.loaded,
+                "already_loaded": summary.already_loaded,
+                "skipped": summary.skipped,
+                "failed": summary.failed,
+            }
+            self._check(result)
+            self._started = True
+            return self.module_summary
+        except Exception:
+            self._lib.pulse_engine_destroy(self._handle)
+            self._handle = ctypes.c_void_p()
+            raise
+
+    def create_scene(self, name: str) -> NativeScene:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        pointer = ctypes.c_void_p()
+        self._check(self._lib.pulse_engine_scene_create(
+            self._handle, name.encode("utf-8"), ctypes.byref(pointer)
+        ))
+        scene = NativeScene(self, pointer)
+        self.scenes.append(scene)
+        return scene
+
+    def create_source(
+        self, type_id: str, name: str, settings: dict[str, Any] | None = None
+    ) -> NativeSource:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        payload = json.dumps(settings or {}, ensure_ascii=False, separators=(",", ":")).encode()
+        pointer = ctypes.c_void_p()
+        self._check(self._lib.pulse_engine_source_create(
+            self._handle, type_id.encode(), name.encode(), payload, ctypes.byref(pointer)
+        ))
+        source = NativeSource(self, pointer)
+        self.sources.append(source)
+        return source
+
+    def shutdown(self) -> None:
+        if self._handle:
+            if self._started:
+                self._check(self._lib.pulse_engine_shutdown(self._handle))
+            self._lib.pulse_engine_destroy(self._handle)
+        self._handle = ctypes.c_void_p()
+        self._started = False
+        for scene in self.scenes:
+            scene._pointer = None
+        for source in self.sources:
+            source._pointer = None
+        self.scenes.clear()
+        self.sources.clear()
+
+    def __enter__(self) -> "NativeEngine":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.shutdown()
