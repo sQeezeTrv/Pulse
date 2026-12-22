@@ -158,9 +158,14 @@ class Studio(QObject):
         # Validate the file before changing the active collection. A damaged
         # collection must never be mistaken for a new, empty one.
         data = self._read_file(self.collection_path(name))
+        previous_name = self.collection_name
+        previous_data = (
+            self._snapshot()
+            if self.scenes is not None and self.scenes.current_scene is not None
+            else None
+        )
         self._loading = True
         try:
-            self.collection_name = name
             self.audio.clear_globals()
             if data is not None:
                 leftovers = self.scenes.restore(data)
@@ -169,6 +174,26 @@ class Studio(QObject):
                 self.scenes.clear()
                 self.scenes.create_scene(DEFAULT_SCENE_NAME)
             self.audio.ensure_defaults()
+            self.collection_name = name
+        except Exception:
+            # Collection switching is transactional: if restoring the target
+            # fails, reconstruct the previous in-memory collection and audio
+            # routing instead of leaving Studio with a half-loaded project.
+            if previous_data is not None:
+                try:
+                    self.audio.clear_globals()
+                    leftovers = self.scenes.restore(previous_data)
+                    self.audio.claim(
+                        leftovers, previous_data.get("audio_channels", {})
+                    )
+                    self.audio.ensure_defaults()
+                except Exception:
+                    log.exception(
+                        "Не удалось восстановить коллекцию «%s» после ошибки открытия «%s»",
+                        previous_name, name,
+                    )
+            self.collection_name = previous_name
+            raise
         finally:
             self._loading = False
         self.config.ui.last_collection = name
