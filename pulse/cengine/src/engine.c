@@ -462,6 +462,63 @@ pulse_engine_result_t pulse_engine_load_modules(
         : PULSE_ENGINE_ERROR_MODULE_LOAD_FAILED;
 }
 
+pulse_engine_result_t pulse_engine_input_type_count(
+    pulse_engine_t *engine, uint32_t *out_count)
+{
+    size_t index = 0;
+    const char *id = NULL;
+    uint32_t count = 0;
+
+    if (engine == NULL || out_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    while (obs_enum_input_types2(index, &id, NULL)) {
+        ++count;
+        ++index;
+    }
+    *out_count = count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_input_type_get(
+    pulse_engine_t *engine, uint32_t index,
+    char *type_id, size_t type_capacity,
+    char *unversioned_id, size_t unversioned_capacity,
+    char *display_name, size_t display_name_capacity,
+    uint32_t *out_flags)
+{
+    const char *id = NULL;
+    const char *unversioned = NULL;
+    const char *display;
+
+    if (engine == NULL || type_id == NULL || unversioned_id == NULL ||
+        display_name == NULL || out_flags == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    if (!obs_enum_input_types2(index, &id, &unversioned))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    display = obs_source_get_display_name(id);
+    if (!copy_text(id, type_id, type_capacity) ||
+        !copy_text(unversioned, unversioned_id, unversioned_capacity) ||
+        !copy_text(display != NULL ? display : id, display_name, display_name_capacity))
+        return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+    *out_flags = obs_get_source_output_flags(id);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_set_program(pulse_scene_t *scene)
+{
+    if (scene == NULL || scene->ptr == NULL || scene->owner == NULL ||
+        scene->owner->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_set_output_source(0, obs_scene_get_source(scene->ptr));
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_create(
     pulse_engine_t *engine, const char *name, pulse_scene_t **out_scene)
 {
