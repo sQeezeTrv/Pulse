@@ -144,3 +144,46 @@ def test_native_shutdown_runs_when_preview_callback_detach_fails():
     assert runtime._callback is None
     assert runtime._bridge is None
 
+def test_filter_enumeration_releases_handles_acquired_before_failure():
+    from pulse.native_engine import NativeSource
+
+    released = []
+
+    class FakeLib:
+        @staticmethod
+        def pulse_engine_source_filter_count(_source, out_count):
+            out_count._obj.value = 2
+            return 0
+
+        @staticmethod
+        def pulse_engine_source_filter_get(_source, index, out_filter):
+            if index == 0:
+                out_filter._obj.value = 2
+                return 0
+            return 2
+
+        @staticmethod
+        def pulse_engine_source_release(pointer):
+            released.append(pointer.value)
+
+    class FakeEngine:
+        started = True
+
+        def __init__(self):
+            self._lib = FakeLib()
+            self.sources = []
+
+        @staticmethod
+        def _check(result):
+            if result:
+                raise RuntimeError("simulated filter lookup failure")
+
+    engine = FakeEngine()
+    source = NativeSource(engine, ctypes.c_void_p(1))
+
+    with pytest.raises(RuntimeError, match="simulated filter lookup failure"):
+        source.filters()
+
+    assert released == [2]
+    assert engine.sources == []
+
