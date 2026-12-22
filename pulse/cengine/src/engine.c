@@ -1458,7 +1458,7 @@ pulse_engine_result_t pulse_engine_source_get_balance(
 {
     if (source == NULL || source->ptr == NULL || out_balance == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
-    *out_balance = obs_source_get_balance(source->ptr);
+    *out_balance = obs_source_get_balance_value(source->ptr);
     return PULSE_ENGINE_OK;
 }
 
@@ -1467,7 +1467,7 @@ pulse_engine_result_t pulse_engine_source_set_balance(
 {
     if (source == NULL || source->ptr == NULL || balance < 0.0f || balance > 1.0f)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
-    obs_source_set_balance(source->ptr, balance);
+    obs_source_set_balance_value(source->ptr, balance);
     return PULSE_ENGINE_OK;
 }
 
