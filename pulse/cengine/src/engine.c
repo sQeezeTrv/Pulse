@@ -1166,8 +1166,6 @@ pulse_engine_result_t pulse_engine_load_sources_json(
 
 pulse_engine_result_t pulse_engine_clear_sources(pulse_engine_t *engine)
 {
-    pulse_scene_t *scene;
-    pulse_source_t *source;
     uint32_t channel;
 
     if (engine == NULL)
