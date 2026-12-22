@@ -197,6 +197,17 @@ typedef struct pulse_engine_transform {
  * automatically invalidated when the engine shuts down. Callers may release
  * them earlier; release functions accept NULL.
  */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_count(
+    pulse_engine_t *engine, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_get(
+    pulse_engine_t *engine, uint32_t index,
+    char *type_id, size_t type_capacity,
+    char *unversioned_id, size_t unversioned_capacity,
+    char *display_name, size_t display_name_capacity,
+    uint32_t *out_flags);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_program(
+    pulse_scene_t *scene);
+
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_create(
     pulse_engine_t *engine, const char *name, pulse_scene_t **out_scene);
 PULSE_ENGINE_API void pulse_engine_scene_release(pulse_scene_t *scene);
