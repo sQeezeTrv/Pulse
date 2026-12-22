@@ -258,12 +258,15 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_program(
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_create(
     pulse_engine_t *engine, const char *name, pulse_scene_t **out_scene);
 PULSE_ENGINE_API void pulse_engine_scene_release(pulse_scene_t *scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_remove(pulse_scene_t *scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_clear(pulse_scene_t *scene);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_name(
     const pulse_scene_t *scene, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_create(
     pulse_engine_t *engine, const char *type_id, const char *name,
     const char *settings_json, pulse_source_t **out_source);
 PULSE_ENGINE_API void pulse_engine_source_release(pulse_source_t *source);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_remove(pulse_source_t *source);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_add_source(
     pulse_scene_t *scene, pulse_source_t *source, int64_t *out_item_id);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_remove_item(
