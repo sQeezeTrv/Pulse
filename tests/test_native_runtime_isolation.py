@@ -412,3 +412,41 @@ def test_native_engine_keeps_handle_and_callback_when_shutdown_fails():
     assert engine._raw_video_callback is callback
     assert engine._lib.destroy_calls == 0
 
+def test_native_runtime_retains_preview_bridge_when_engine_shutdown_fails():
+    class FailingNative:
+        started = True
+
+        @staticmethod
+        def remove_raw_video_callback():
+            raise RuntimeError("callback still registered")
+
+        @staticmethod
+        def shutdown():
+            raise RuntimeError("native shutdown failed")
+
+    config = SimpleNamespace(
+        video=SimpleNamespace(
+            base_width=1920,
+            base_height=1080,
+            output_size=(1920, 1080),
+            fps=60,
+        ),
+        general=SimpleNamespace(preview_fps=30),
+    )
+    runtime = native_runtime.NativeObsRuntime(config)
+    native = FailingNative()
+    callback = object()
+    bridge = object()
+    runtime.native = native
+    runtime._started = True
+    runtime._callback = (callback, bridge)
+    runtime._bridge = bridge
+
+    with pytest.raises(RuntimeError, match="native shutdown failed"):
+        runtime.shutdown()
+
+    assert runtime.native is native
+    assert runtime._callback == (callback, bridge)
+    assert runtime._bridge is bridge
+    assert runtime.started is False
+
