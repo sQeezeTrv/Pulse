@@ -76,6 +76,9 @@ class _ModuleSummary(ctypes.Structure):
     ]
 
 
+_ENGINE_ABI_VERSION = 4
+
+
 _SCALE_TYPES = {
     "disable": 0,
     "point": 1,
@@ -886,6 +889,7 @@ class NativeEngine:
         self._libobs = ctypes.CDLL(self.libobs_path, mode=mode)
         self._lib = ctypes.CDLL(str(Path(library_path) if library_path else _native_library_path()))
         self._configure_abi()
+        self._verify_abi_version()
         self._handle = ctypes.c_void_p()
         self._started = False
         self._raw_video_callback: _RawVideoCallback | None = None
@@ -947,6 +951,10 @@ class NativeEngine:
         lib.pulse_engine_shutdown.restype = ctypes.c_int
         lib.pulse_engine_destroy.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_destroy.restype = None
+        lib.pulse_engine_get_state.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_get_state.restype = ctypes.c_int
+        lib.pulse_engine_get_abi_version.argtypes = []
+        lib.pulse_engine_get_abi_version.restype = ctypes.c_uint
         lib.pulse_engine_type_count.argtypes = [
             ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_uint32)
         ]
@@ -1010,6 +1018,7 @@ class NativeEngine:
         lib.pulse_engine_scene_clear.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_scene_clear.restype = ctypes.c_int
         lib.pulse_engine_scene_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_release.restype = None
         lib.pulse_engine_scene_get_info.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t,
             ctypes.c_char_p, ctypes.c_size_t,
@@ -1025,6 +1034,7 @@ class NativeEngine:
         ]
         lib.pulse_engine_source_create.restype = ctypes.c_int
         lib.pulse_engine_source_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_source_release.restype = None
         lib.pulse_engine_source_remove.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_source_remove.restype = ctypes.c_int
         lib.pulse_engine_scene_set_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
@@ -1056,18 +1066,21 @@ class NativeEngine:
         ]
         lib.pulse_engine_output_create.restype = ctypes.c_int
         lib.pulse_engine_output_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_output_release.restype = None
         lib.pulse_engine_encoder_create.argtypes = [
             ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p,
             ctypes.c_char_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p),
         ]
         lib.pulse_engine_encoder_create.restype = ctypes.c_int
         lib.pulse_engine_encoder_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_encoder_release.restype = None
         lib.pulse_engine_service_create.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
             ctypes.POINTER(ctypes.c_void_p),
         ]
         lib.pulse_engine_service_create.restype = ctypes.c_int
         lib.pulse_engine_service_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_service_release.restype = None
         for function in (
             "pulse_engine_output_set_video_encoder",
             "pulse_engine_output_set_service",
@@ -1152,6 +1165,7 @@ class NativeEngine:
         ]
         lib.pulse_engine_audio_meter_create.restype = ctypes.c_int
         lib.pulse_engine_audio_meter_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_audio_meter_release.restype = None
         lib.pulse_engine_audio_meter_get_levels.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_float),
             ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
@@ -1165,6 +1179,7 @@ class NativeEngine:
         ]
         lib.pulse_engine_audio_fader_create.restype = ctypes.c_int
         lib.pulse_engine_audio_fader_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_audio_fader_release.restype = None
         lib.pulse_engine_audio_fader_set_db.argtypes = [ctypes.c_void_p, ctypes.c_float]
         lib.pulse_engine_audio_fader_set_db.restype = ctypes.c_int
         lib.pulse_engine_audio_fader_set_deflection.argtypes = [ctypes.c_void_p, ctypes.c_float]
@@ -1289,6 +1304,15 @@ class NativeEngine:
             ctypes.POINTER(ctypes.c_int),
         ]
         lib.pulse_engine_scene_get_item.restype = ctypes.c_int
+
+    def _verify_abi_version(self) -> None:
+        actual = int(self._lib.pulse_engine_get_abi_version())
+        if actual != _ENGINE_ABI_VERSION:
+            raise RuntimeError(
+                "Несовместимая версия Pulse C Engine ABI: "
+                f"ожидалась {_ENGINE_ABI_VERSION}, получена {actual}. "
+                "Пересоберите нативную библиотеку."
+            )
 
     def _check(self, result: int) -> None:
         if result != 0:
