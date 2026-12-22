@@ -86,8 +86,10 @@ class NativeAudioManager(AudioManager):
             return
         source = None
         try:
+            settings = self.engine.source_defaults(type_id)
+            settings["device_id"] = device or "default"
             source = self.engine.create_source(
-                type_id, unique_name(name), {"device_id": device or "default"}
+                type_id, unique_name(name), settings
             )
             self.engine.set_audio_channel(channel, source)
             self._globals[channel] = source
@@ -118,7 +120,9 @@ class NativeAudioManager(AudioManager):
             self._ensure_global(channel, enabled, type_id, name, device)
             source = self._globals.get(channel)
             if source is not None and device and device != old_device:
-                source.update({"device_id": device})
+                settings = source.settings()
+                settings["device_id"] = device
+                source.update(settings)
 
         if config.peak_type != previous.peak_type:
             peak = "true" if config.peak_type == "true" else "sample"
@@ -237,6 +241,7 @@ class NativeAudioManager(AudioManager):
                 entry.levels = (magnitude, peak)
             except Exception:
                 log.debug("Не удалось прочитать уровни %s", entry.name, exc_info=True)
+        self.levels_changed.emit()
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
