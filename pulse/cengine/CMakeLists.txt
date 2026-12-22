@@ -81,3 +81,15 @@ target_link_libraries(pulse_cengine_smoke
 
 enable_testing()
 add_test(NAME cengine_lifecycle_smoke COMMAND pulse_cengine_smoke)
+
+include(GNUInstallDirs)
+
+install(TARGETS pulse_cengine
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+
+install(FILES include/pulse_engine.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pulse
+)
