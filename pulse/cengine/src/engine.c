@@ -2531,14 +2531,14 @@ pulse_engine_result_t pulse_engine_scene_get_item(
     char *source_name, size_t source_name_capacity,
     char *source_type, size_t source_type_capacity,
     char *source_uuid, size_t source_uuid_capacity,
-    int *out_visible, int *out_locked)
+    int *out_order_position, int *out_visible, int *out_locked)
 {
     scene_item_lookup_t lookup = {index, 0, NULL, 0};
     obs_sceneitem_t *item;
     obs_source_t *source;
     if (scene == NULL || scene->ptr == NULL || out_item_id == NULL ||
         source_name == NULL || source_type == NULL || source_uuid == NULL ||
-        out_visible == NULL || out_locked == NULL)
+        out_order_position == NULL || out_visible == NULL || out_locked == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     obs_scene_enum_items(scene->ptr, find_scene_item, &lookup);
     item = lookup.item;
@@ -2550,6 +2550,7 @@ pulse_engine_result_t pulse_engine_scene_get_item(
         !copy_text(obs_source_get_uuid(source), source_uuid, source_uuid_capacity))
         return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
     *out_item_id = obs_sceneitem_get_id(item);
+    *out_order_position = obs_sceneitem_get_order_position(item);
     *out_visible = obs_sceneitem_visible(item) ? 1 : 0;
     *out_locked = obs_sceneitem_locked(item) ? 1 : 0;
     return PULSE_ENGINE_OK;
