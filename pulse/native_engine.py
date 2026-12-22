@@ -347,6 +347,28 @@ class NativeSource:
         return self.info["type_id"]
 
     @property
+    def output_flags(self) -> int:
+        flags = ctypes.c_uint32()
+        self._engine._check(self._engine._lib.pulse_engine_source_output_flags(
+            self._require(), ctypes.byref(flags)
+        ))
+        return int(flags.value)
+
+    @property
+    def enabled(self) -> bool:
+        enabled = ctypes.c_int()
+        self._engine._check(self._engine._lib.pulse_engine_source_get_enabled(
+            self._require(), ctypes.byref(enabled)
+        ))
+        return bool(enabled.value)
+
+    @enabled.setter
+    def enabled(self, value: bool) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_enabled(
+            self._require(), int(bool(value))
+        ))
+
+    @property
     def uuid(self) -> str:
         return self.info["uuid"]
 
@@ -1139,6 +1161,16 @@ class NativeEngine:
         lib.pulse_engine_transition_set_size.restype = ctypes.c_int
         lib.pulse_engine_transition_set_program.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_transition_set_program.restype = ctypes.c_int
+        lib.pulse_engine_source_output_flags.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_source_output_flags.restype = ctypes.c_int
+        lib.pulse_engine_source_get_enabled.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)
+        ]
+        lib.pulse_engine_source_get_enabled.restype = ctypes.c_int
+        lib.pulse_engine_source_set_enabled.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.pulse_engine_source_set_enabled.restype = ctypes.c_int
         lib.pulse_engine_source_filter_count.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
         ]
