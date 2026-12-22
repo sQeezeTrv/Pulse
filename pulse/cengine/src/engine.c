@@ -920,8 +920,12 @@ pulse_engine_result_t pulse_engine_type_get(
     if (!copy_text(id, type_id, type_capacity) ||
         !copy_text(display != NULL ? display : id, display_name, display_name_capacity))
         return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
-    *out_flags = category <= PULSE_ENGINE_TYPE_TRANSITION
-        ? obs_get_source_output_flags(id) : 0;
+    if (category <= PULSE_ENGINE_TYPE_TRANSITION)
+        *out_flags = obs_get_source_output_flags(id);
+    else if (category == PULSE_ENGINE_TYPE_ENCODER)
+        *out_flags = (uint32_t)obs_get_encoder_type(id);
+    else
+        *out_flags = 0;
     return PULSE_ENGINE_OK;
 }
 
