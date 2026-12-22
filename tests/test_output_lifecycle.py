@@ -1,0 +1,85 @@
+"""Unit tests for OutputManager's signal and resource lifecycle."""
+
+import pytest
+
+pytest.importorskip("pylibobs")
+pytest.importorskip("PySide6")
+
+from pulse.engine.outputs import OutputManager, _Job, STATE_IDLE
+
+
+class FakeResource:
+    def __init__(self):
+        self.release_count = 0
+
+    def release(self):
+        self.release_count += 1
+
+
+class FakeOutput(FakeResource):
+    def __init__(self, start_result=True, emit_stop_during_start=False):
+        super().__init__()
+        self.callbacks = {}
+        self.start_result = start_result
+        self.emit_stop_during_start = emit_stop_during_start
+        self.last_error = ""
+
+    def connect_signal(self, name, callback):
+        self.callbacks[name] = callback
+
+    def start(self):
+        callback = self.callbacks.get("start")
+        if callback:
+            callback(None)
+        if self.emit_stop_during_start:
+            callback = self.callbacks.get("stop")
+            if callback:
+                callback(None)
+        return self.start_result
+
+
+def make_job(output):
+    return _Job(
+        kind="stream",
+        output=output,
+        video_encoder=FakeResource(),
+        audio_encoder=FakeResource(),
+    )
+
+
+def test_launch_registers_job_before_synchronous_stop_signal():
+    manager = OutputManager(None)
+    output = FakeOutput(emit_stop_during_start=True)
+    job = make_job(output)
+
+    assert manager._launch(job) is True
+    assert manager._jobs["stream"] is job
+    assert job.started_signal is True
+    assert job.stopped_signal is True
+
+    manager.tick()
+
+    assert manager.state("stream") == STATE_IDLE
+    assert output.release_count == 1
+    assert job.video_encoder.release_count == 1
+    assert job.audio_encoder.release_count == 1
+
+
+def test_failed_start_removes_job_and_releases_resources():
+    manager = OutputManager(None)
+    output = FakeOutput(start_result=False)
+    job = make_job(output)
+
+    assert manager._launch(job) is False
+    assert "stream" not in manager._jobs
+    assert output.release_count == 1
+    assert job.video_encoder.release_count == 1
+    assert job.audio_encoder.release_count == 1
+
+
+def test_release_objects_does_not_release_same_object_twice():
+    resource = FakeResource()
+
+    OutputManager._release_objects(resource, resource, None)
+
+    assert resource.release_count == 1
