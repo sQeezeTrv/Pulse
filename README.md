@@ -52,6 +52,18 @@ pulse/
   config.py           настройки: dataclass'ы, валидация, атомарная запись
   paths.py            каталоги приложения (platformdirs)
   cengine/            нативный C API Pulse VideoEngine, сборка через CMake
+    include/
+      pulse_engine.h   публичный C API и стабильный ABI для ctypes
+    src/
+      engine.c         жизненный цикл libobs и конфигурация media
+      engine_internal.h общие приватные структуры и объявления helper-функций
+      engine_internal.c общие helper-функции и освобождение объектов
+      catalog.c        каталог типов libobs и перечисление источников
+      serialization.c  загрузка, сохранение и очистка коллекций/настроек
+      scene.c          сцены, источники и элементы сцен
+      audio.c          аудиоканалы, устройства, уровни и фейдеры
+      output.c         outputs, encoders, services и управление выводом
+      properties.c     свойства, фильтры и переходы
   engine/             backend-адаптеры и общие модели
     runtime.py        Python runtime через pylibobs
     native_runtime.py runtime на C Engine
