@@ -6,6 +6,7 @@
 #include <obs-nix-platform.h>
 #include <graphics/matrix4.h>
 #include <media-io/audio-io.h>
+#include <media-io/video-io.h>
 #include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
 #include <obs-nix-platform.h>
@@ -25,6 +26,10 @@ struct pulse_engine {
     bool owns_obs_context;
     bool media_configured;
     bool modules_loaded;
+    bool raw_video_callback_registered;
+    struct video_scale_info raw_video_conversion;
+    pulse_engine_raw_video_callback_t raw_video_callback;
+    void *raw_video_callback_param;
     struct pulse_scene *scenes;
     struct pulse_source *sources;
     struct pulse_audio_meter *meters;
@@ -582,6 +587,59 @@ pulse_engine_result_t pulse_engine_reset_audio(
         ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_AUDIO_INIT_FAILED;
 }
 
+static void raw_video_callback(void *param, struct video_data *frame)
+{
+    pulse_engine_t *engine = param;
+    if (engine == NULL || frame == NULL || engine->raw_video_callback == NULL)
+        return;
+    engine->raw_video_callback(engine->raw_video_callback_param, frame);
+}
+
+pulse_engine_result_t pulse_engine_add_raw_video_callback(
+    pulse_engine_t *engine, uint32_t width, uint32_t height,
+    int32_t format, uint32_t frame_rate_divisor,
+    pulse_engine_raw_video_callback_t callback, void *param)
+{
+    if (engine == NULL || callback == NULL || width == 0 || height == 0 ||
+        frame_rate_divisor == 0 || format <= VIDEO_FORMAT_NONE ||
+        format > VIDEO_FORMAT_R10L)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    if (engine->raw_video_callback_registered)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    engine->raw_video_conversion.format = (enum video_format)format;
+    engine->raw_video_conversion.width = width;
+    engine->raw_video_conversion.height = height;
+    engine->raw_video_conversion.range = VIDEO_RANGE_FULL;
+    engine->raw_video_conversion.colorspace = VIDEO_CS_DEFAULT;
+    engine->raw_video_callback = callback;
+    engine->raw_video_callback_param = param;
+    obs_add_raw_video_callback2(
+        &engine->raw_video_conversion, frame_rate_divisor,
+        raw_video_callback, engine);
+    engine->raw_video_callback_registered = true;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_remove_raw_video_callback(pulse_engine_t *engine)
+{
+    if (engine == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (!engine->raw_video_callback_registered)
+        return PULSE_ENGINE_OK;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    obs_remove_raw_video_callback(raw_video_callback, engine);
+    engine->raw_video_callback_registered = false;
+    engine->raw_video_callback = NULL;
+    engine->raw_video_callback_param = NULL;
+    memset(&engine->raw_video_conversion, 0, sizeof(engine->raw_video_conversion));
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_get_runtime_stats(
     pulse_engine_t *engine, double *out_fps, uint64_t *out_frame_time_ns,
     uint32_t *out_lagged_frames, uint32_t *out_total_frames)
@@ -1045,7 +1103,8 @@ pulse_engine_result_t pulse_engine_load_sources_json(
     obs_data_array_release(array);
 
     if (context.allocation_failed) {
-        release_all_objects(engine);
+        (void)pulse_engine_remove_raw_video_callback(engine);
+    release_all_objects(engine);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
 
