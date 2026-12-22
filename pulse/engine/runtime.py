@@ -94,8 +94,11 @@ class ObsRuntime:
         if self._started:
             return
         self.context = OBSContext(locale="ru-RU", module_config_path=str(paths.libobs_config_dir()))
-        self.context.startup()
         try:
+            # startup() itself can fail after obs_startup() has succeeded.
+            # Keep it inside the rollback scope so partially initialized libobs
+            # is shut down just like failures in later initialization steps.
+            self.context.startup()
             if platform.system() == "Linux" and (
                 os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland"
             ):
@@ -109,7 +112,10 @@ class ObsRuntime:
                 raise RuntimeError("libobs не загрузил ни одного модуля источников (проверьте установку obs-studio).")
             self._install_preview_callback()
         except Exception:
-            self.context.shutdown()
+            try:
+                self.context.shutdown()
+            except Exception:
+                log.exception("Не удалось выполнить откат после ошибки запуска libobs")
             self.context = None
             raise
         self._started = True
