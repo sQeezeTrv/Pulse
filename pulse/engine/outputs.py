@@ -304,6 +304,7 @@ class OutputManager(QObject):
                 encoder_id, f"Pulse: видео ({label})",
                 video_encoder_settings(encoder_id, cfg),
             )
+        log.info("Видеокодировщик для %s: %s", label, encoder_id)
         try:
             aenc = AudioEncoder.create(cfg.audio_encoder, f"Pulse: звук ({label})",
                                        {"bitrate": cfg.audio_bitrate}, 0)
