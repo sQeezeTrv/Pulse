@@ -328,15 +328,6 @@ class NativeSource:
         self._pointer = pointer
 
     @property
-    def _ptr(self):
-        from pylibobs._ffi import ffi
-        return ffi.cast("obs_source_t *", self._pointer.value) if self._pointer else ffi.NULL
-
-    def get_settings(self):
-        from pylibobs import OBSData
-        return OBSData(self.settings())
-
-    @property
     def name(self) -> str:
         return self.info["name"]
 
