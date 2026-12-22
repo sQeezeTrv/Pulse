@@ -596,8 +596,8 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self._closing = True
-        for timer in (self.preview_timer, self.mixer_timer, self.glib_timer, self.outputs_timer, self.pending_timer,
-                      self.save_timer):
+        for timer in (self.preview_timer, self.mixer_timer, self.glib_timer, self.outputs_timer,
+                      self.ui_lag_timer, self.pending_timer, self.save_timer):
             timer.stop()
         ui = self.config.ui
         ui.geometry = bytes(self.saveGeometry().toHex()).decode()
