@@ -1,13 +1,15 @@
-"""ObsRuntime implementation backed by the native Pulse C Engine.
+"""Native libobs runtime backed by the Pulse C Engine.
 
-The existing PySide6 preview bridge and Python managers remain reusable while
-the C ABI progressively replaces their pylibobs object operations.
+Preview frame handoff is shared with the legacy backend without inheriting or
+importing its pylibobs lifecycle implementation.
 """
 
 from __future__ import annotations
 
-import logging
 import ctypes
+import logging
+import os
+import platform
 import time
 
 from pulse.engine.runtime_base import (
@@ -35,8 +37,7 @@ class NativeObsRuntime(PreviewRuntimeBase):
 
         native = NativeEngine()
         wayland = False
-        if __import__("platform").system() == "Linux":
-            import os
+        if platform.system() == "Linux":
             wayland = bool(
                 os.environ.get("WAYLAND_DISPLAY")
                 or os.environ.get("XDG_SESSION_TYPE") == "wayland"
