@@ -113,3 +113,61 @@
 ## Первый практический шаг
 
 Начать с этапа 0: аудит текущего Pulse и составление таблицы соответствия функций с API libobs. До завершения этой карты не писать большой объём кода и не выбирать окончательную внутреннюю структуру модулей.
+
+
+---
+
+## Текущий эксперимент: минимальный C Engine
+
+В `pulse/cengine/` добавлен первый самостоятельный C-модуль. Он пока не заменяет Python runtime и не подключён к интерфейсу.
+
+### Что уже реализовано
+
+- Shared library `pulse_cengine` с публичным C ABI.
+- Opaque handle `pulse_engine_t`.
+- Создание/уничтожение экземпляра.
+- Запуск и остановка процесс-глобального контекста libobs через `obs_startup()` / `obs_shutdown()`.
+- Чтение версии libobs через ABI.
+- Коды ошибок и состояние экземпляра.
+- Проверка, что второй handle не захватывает уже инициализированный глобальный libobs.
+- Smoke executable проверяет создание двух handles, эксклюзивное владение libobs, повторную остановку и повторный запуск.
+
+### Структура
+
+```
+pulse/cengine/
+├── CMakeLists.txt
+├── include/
+│   └── pulse_engine.h
+└── src/
+    ├── engine.c
+    └── smoke.c
+```
+
+### Сборка на Linux
+
+Нужны C compiler, CMake, pkg-config, заголовки libobs и development metadata для pkg-config. Сначала можно проверить наличие зависимости:
+
+```bash
+pkg-config --modversion libobs
+```
+
+Если команда не находит пакет, установленный OBS runtime сам по себе может быть недостаточен: нужны development headers и файл `libobs.pc` из пакета/сборки libobs.
+
+Сборка и запуск smoke test:
+
+```bash
+cmake -S pulse/cengine -B build/cengine -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/cengine --parallel
+ctest --test-dir build/cengine --output-on-failure
+```
+
+### Важные ограничения первого прототипа
+
+Это пока проверка C ABI и владения core context, а не полноценный запуск Pulse. Он **не** вызывает `obs_reset_video()`, `obs_reset_audio()`, не загружает OBS modules, не создаёт sources/scenes, не запускает PipeWire capture, preview, recording или streaming.
+
+Документация libobs описывает полный frontend startup как последовательность `obs_startup()`, `obs_reset_video()`, `obs_reset_audio()`, затем загрузка модулей и `obs_post_load_modules()`. Все эти этапы будут добавляться отдельно, с проверкой rollback и порядка освобождения.
+
+Все вызовы lifecycle API в этом прототипе должны быть сериализованы вызывающим приложением. Потокобезопасная очередь событий и внутренняя синхронизация ещё не реализованы.
+
+**Проверка сборки в CI/на машине пользователя пока не подтверждена.** Файлы созданы в репозитории, но без результата реальной сборки нельзя утверждать, что конкретная версия установленного libobs и её pkg-config metadata подходят без дополнительных корректировок.
