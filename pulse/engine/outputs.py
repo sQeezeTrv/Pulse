@@ -183,15 +183,17 @@ class OutputManager(QObject):
             self.error.emit("Не удалось создать каталог для записей. Проверьте путь в настройках.")
             return False
         output_id = _RECORD_OUTPUTS.get(rec.format, "ffmpeg_muxer")
+        output = venc = aenc = None
         try:
             output = Output.create(output_id, "Pulse: запись", {"path": str(path)})
             venc, aenc = self._make_encoders(rec.encoder, "record")
-        except RuntimeError as exc:
+            output.set_video_encoder(venc)
+            output.set_audio_encoder(aenc, 0)
+            return self._launch(_Job("record", output, venc, aenc, path=str(path)))
+        except Exception as exc:
+            self._release_objects(output, venc, aenc)
             self.error.emit(f"Не удалось подготовить запись: {exc}")
             return False
-        output.set_video_encoder(venc)
-        output.set_audio_encoder(aenc, 0)
-        return self._launch(_Job("record", output, venc, aenc, path=str(path)))
 
     @staticmethod
     def _record_path(directory: str, template: str, extension: str) -> Path | None:
@@ -223,23 +225,25 @@ class OutputManager(QObject):
         if not stream.key.strip():
             self.error.emit("Укажите ключ трансляции в Настройки → Трансляция.")
             return False
+        service = output = venc = aenc = None
         try:
             service = Service.create("rtmp_custom", "Pulse: сервис", {
                 "server": server, "key": stream.key.strip(), "use_auth": False,
             })
             output = Output.create("rtmp_output", "Pulse: трансляция")
             venc, aenc = self._make_encoders(stream.encoder, "stream")
-        except RuntimeError as exc:
+            output.set_video_encoder(venc)
+            output.set_audio_encoder(aenc, 0)
+            output.set_service(service)
+            if stream.reconnect:
+                output.set_reconnect_settings(stream.max_retries, stream.retry_delay)
+            else:
+                output.set_reconnect_settings(0, stream.retry_delay)
+            return self._launch(_Job("stream", output, venc, aenc, service=service))
+        except Exception as exc:
+            self._release_objects(output, venc, aenc, service)
             self.error.emit(f"Не удалось подготовить трансляцию: {exc}")
             return False
-        output.set_video_encoder(venc)
-        output.set_audio_encoder(aenc, 0)
-        output.set_service(service)
-        if stream.reconnect:
-            output.set_reconnect_settings(stream.max_retries, stream.retry_delay)
-        else:
-            output.set_reconnect_settings(0, stream.retry_delay)
-        return self._launch(_Job("stream", output, venc, aenc, service=service))
 
     # ------------------------------------------------------------------
 
@@ -250,7 +254,7 @@ class OutputManager(QObject):
         try:
             aenc = AudioEncoder.create(cfg.audio_encoder, f"Pulse: звук ({label})",
                                        {"bitrate": cfg.audio_bitrate}, 0)
-        except RuntimeError:
+        except Exception:
             venc.release()
             raise
         return venc, aenc
@@ -268,17 +272,25 @@ class OutputManager(QObject):
         def on_reconnect(_data, _job=job):
             _job.reconnecting = True
 
-        output.connect_signal("start", on_start)
-        output.connect_signal("stop", on_stop)
-        output.connect_signal("reconnect", on_reconnect)
-        output.connect_signal("reconnect_success", on_start)
-        if not output.start():
-            message = output.last_error or "libobs отказался запускать вывод."
-            self._dispose(job)
-            self.error.emit(message)
-            return False
+        # Register before start(): libobs may emit a signal immediately.
         self._jobs[job.kind] = job
-        self.state_changed.emit(job.kind, STATE_STARTING)
+        try:
+            output.connect_signal("start", on_start)
+            output.connect_signal("stop", on_stop)
+            output.connect_signal("reconnect", on_reconnect)
+            output.connect_signal("reconnect_success", on_start)
+            self.state_changed.emit(job.kind, STATE_STARTING)
+            if not output.start():
+                message = output.last_error or "libobs отказался запускать вывод."
+                self._jobs.pop(job.kind, None)
+                self._dispose(job)
+                self.error.emit(message)
+                return False
+        except Exception as exc:
+            self._jobs.pop(job.kind, None)
+            self._dispose(job)
+            self.error.emit(f"Не удалось запустить вывод: {exc}")
+            return False
         return True
 
     # ------------------------------------------------------------------
@@ -355,10 +367,17 @@ class OutputManager(QObject):
         self.finished.emit(job.kind, path, error)
 
     @staticmethod
-    def _dispose(job: _Job) -> None:
-        for obj in (job.output, job.video_encoder, job.audio_encoder, job.service):
-            if obj is not None:
-                try:
-                    obj.release()
-                except Exception:
-                    log.debug("release failed", exc_info=True)
+    def _release_objects(*objects) -> None:
+        released = set()
+        for obj in objects:
+            if obj is None or id(obj) in released:
+                continue
+            released.add(id(obj))
+            try:
+                obj.release()
+            except Exception:
+                log.debug("release failed", exc_info=True)
+
+    @classmethod
+    def _dispose(cls, job: _Job) -> None:
+        cls._release_objects(job.output, job.video_encoder, job.audio_encoder, job.service)
