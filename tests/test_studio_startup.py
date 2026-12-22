@@ -84,3 +84,36 @@ def test_start_failure_cleans_up_initialized_components_without_saving(monkeypat
     assert studio.outputs is None
     assert studio.audio is None
     assert studio.scenes is None
+
+
+def test_shutdown_attempts_all_cleanup_steps_after_failures(monkeypatch, caplog):
+    config = type("Config", (), {
+        "ui": type("UI", (), {"last_collection": "default"})(),
+        "audio": object(),
+    })()
+    studio = studio_module.Studio(config)
+    events = []
+
+    class Component:
+        def __init__(self, name, fails=False):
+            self.name = name
+            self.fails = fails
+
+        def cleanup(self):
+            events.append(self.name)
+            if self.fails:
+                raise RuntimeError(self.name)
+
+    studio.outputs = type("Outputs", (), {
+        "stop_all_blocking": Component("outputs", fails=True).cleanup,
+    })()
+    studio.scenes = Component("scenes", fails=True)
+    studio.audio = Component("audio", fails=True)
+    studio.runtime = type("Runtime", (), {
+        "shutdown": Component("runtime").cleanup,
+    })()
+    studio.save_collection = lambda: events.append("save")
+
+    studio.shutdown()
+
+    assert events == ["outputs", "save", "audio", "scenes", "runtime"]
