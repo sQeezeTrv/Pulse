@@ -264,6 +264,14 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_settings_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_defaults_json(
     pulse_engine_t *engine, const char *type_id, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_set_source(
+    pulse_source_t *transition, pulse_scene_t *scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_start(
+    pulse_source_t *transition, pulse_scene_t *scene, uint32_t duration_ms);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_set_size(
+    pulse_source_t *transition, uint32_t width, uint32_t height);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_set_program(
+    pulse_source_t *transition);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_add_filter(
     pulse_source_t *source, pulse_source_t *filter);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_remove_filter(
