@@ -114,6 +114,10 @@ static int preview_bridge_init(PreviewBridge *self, PyObject *args, PyObject *kw
     self->width = width;
     self->height = height;
     self->stride = width * 4;
+    if ((size_t)height > (size_t)PY_SSIZE_T_MAX / self->stride) {
+        PyErr_SetString(PyExc_OverflowError, "Preview frame is too large");
+        return -1;
+    }
     self->frame_size = (size_t)self->stride * height;
     if (self->frame_size > (size_t)PY_SSIZE_T_MAX) {
         PyErr_SetString(PyExc_OverflowError, "Preview frame is too large");
