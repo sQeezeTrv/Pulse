@@ -91,15 +91,23 @@ def resolve_video_encoder(encoder_id: str) -> str:
         return encoder_id
 
     available = {name for name, _label in list_encoders(video=True)}
-    for candidate in ("obs_nvenc_h264_tex", "ffmpeg_nvenc", "obs_x264"):
+    # RTMP services commonly require H.264. Never select an arbitrary video
+    # encoder here: the first registered encoder could be HEVC or AV1.
+    candidates = (
+        "obs_nvenc_h264_tex",
+        "ffmpeg_nvenc",
+        "h264_texture_amf",
+        "obs_qsv11_v2",
+        "obs_qsv11",
+        "ffmpeg_vaapi_tex",
+        "obs_x264",
+        "ffmpeg_openh264",
+    )
+    for candidate in candidates:
         if candidate in available:
-            log.info("Автоматически выбран видеокодировщик: %s", candidate)
+            log.info("Автоматически выбран H.264-кодировщик: %s", candidate)
             return candidate
-    if available:
-        selected = sorted(available)[0]
-        log.info("Аппаратный кодировщик не найден; выбран доступный: %s", selected)
-        return selected
-    raise RuntimeError("libobs не обнаружил доступных видеокодировщиков.")
+    raise RuntimeError("libobs не обнаружил доступного H.264-кодировщика для RTMP.")
 
 
 def video_encoder_settings(encoder_id: str, cfg: EncoderConfig) -> dict:
