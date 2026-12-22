@@ -10,17 +10,40 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+include(FetchContent)
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBOBS REQUIRED IMPORTED_TARGET libobs)
 
 # Some libobs pkg-config files omit the nested include directory even though
-# the public headers are installed under <prefix>/include/obs. Locate that
-# directory explicitly instead of relying on distro-specific pkg-config flags.
+# the public headers are installed under <prefix>/include/obs.
 find_path(LIBOBS_INCLUDE_DIR
     NAMES obs.h
     PATH_SUFFIXES obs
     REQUIRED
 )
+
+# libobs exposes sse-intrin.h, which includes SIMDe headers on non-MSVC
+# platforms. Some distro packages do not declare this header-only build
+# dependency through libobs.pc, so discover it and fetch a pinned fallback.
+find_path(SIMDE_INCLUDE_DIR
+    NAMES simde/x86/sse2.h
+)
+
+if(NOT SIMDE_INCLUDE_DIR)
+    message(STATUS "SIMDe headers not found; fetching SIMDe v0.8.2")
+    FetchContent_Declare(
+        simde
+        GIT_REPOSITORY https://github.com/simd-everywhere/simde.git
+        GIT_TAG v0.8.2
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_GetProperties(simde)
+    if(NOT simde_POPULATED)
+        FetchContent_Populate(simde)
+    endif()
+    set(SIMDE_INCLUDE_DIR "${simde_SOURCE_DIR}")
+endif()
 
 add_library(pulse_cengine SHARED
     src/engine.c
@@ -34,6 +57,7 @@ target_include_directories(pulse_cengine
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${LIBOBS_INCLUDE_DIR}
+        ${SIMDE_INCLUDE_DIR}
 )
 
 target_link_libraries(pulse_cengine
