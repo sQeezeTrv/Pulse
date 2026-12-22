@@ -139,7 +139,9 @@ class StreamConfig:
     reconnect: bool = True
     retry_delay: int = 10
     max_retries: int = 20
-    encoder: EncoderConfig = field(default_factory=EncoderConfig)
+    # New installations prefer automatic encoder selection: use the GPU
+    # encoder when available, otherwise fall back to x264.
+    encoder: EncoderConfig = field(default_factory=lambda: EncoderConfig(video_encoder="auto"))
 
     def sanitize(self) -> None:
         self.retry_delay = _clamp(self.retry_delay, 1, 600)
