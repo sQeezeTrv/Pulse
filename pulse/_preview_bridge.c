@@ -35,8 +35,9 @@ typedef struct {
     size_t frame_size;
 } PreviewBridge;
 
-static void preview_video_callback(void *param, struct video_data *frame)
+static void preview_video_callback(void *param, const void *frame_ptr)
 {
+    struct video_data *frame = (struct video_data *)frame_ptr;
     PreviewBridge *self = (PreviewBridge *)param;
     if (!self || !frame || !frame->data[0])
         return;
