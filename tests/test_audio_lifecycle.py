@@ -75,3 +75,48 @@ def test_meter_and_fader_are_released_when_fader_attach_fails(monkeypatch):
     entry = manager._entries["source-uuid"]
     assert entry.meter is None
     assert entry.fader is None
+
+
+class FakeConfig:
+    def __init__(self, desktop_device="default", mic_device="default"):
+        self.desktop_audio = True
+        self.desktop_device = desktop_device
+        self.mic_audio = True
+        self.mic_device = mic_device
+        self.peak_type = "sample"
+        self.monitoring_device_name = ""
+        self.monitoring_device_id = "default"
+
+
+class UpdatableSource(DummySource):
+    def __init__(self):
+        self.update_calls = []
+
+    def update(self, settings):
+        self.update_calls.append(settings)
+
+
+def test_apply_config_does_not_reopen_unchanged_capture_devices(monkeypatch):
+    manager = make_manager()
+    desktop, mic = UpdatableSource(), UpdatableSource()
+    manager._globals = {audio.CHANNEL_DESKTOP: desktop, audio.CHANNEL_MIC: mic}
+    manager.refresh = lambda: None
+    monkeypatch.setattr(audio, "audio_monitoring_available", lambda: False)
+
+    manager.apply_config(FakeConfig())
+
+    assert desktop.update_calls == []
+    assert mic.update_calls == []
+
+
+def test_apply_config_updates_only_the_capture_device_that_changed(monkeypatch):
+    manager = make_manager()
+    desktop, mic = UpdatableSource(), UpdatableSource()
+    manager._globals = {audio.CHANNEL_DESKTOP: desktop, audio.CHANNEL_MIC: mic}
+    manager.refresh = lambda: None
+    monkeypatch.setattr(audio, "audio_monitoring_available", lambda: False)
+
+    manager.apply_config(FakeConfig(desktop_device="new-device"))
+
+    assert desktop.update_calls == [{"device_id": "new-device"}]
+    assert mic.update_calls == []
