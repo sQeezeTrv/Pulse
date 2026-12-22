@@ -23,6 +23,8 @@ extern "C" {
 typedef struct pulse_engine pulse_engine_t;
 typedef struct pulse_scene pulse_scene_t;
 typedef struct pulse_source pulse_source_t;
+typedef struct pulse_audio_meter pulse_audio_meter_t;
+typedef struct pulse_audio_fader pulse_audio_fader_t;
 
 typedef enum pulse_engine_result {
     PULSE_ENGINE_OK = 0,
@@ -52,6 +54,19 @@ typedef enum pulse_engine_scale_type {
     PULSE_ENGINE_SCALE_LANCZOS = 4,
     PULSE_ENGINE_SCALE_AREA = 5
 } pulse_engine_scale_type_t;
+
+#define PULSE_ENGINE_MAX_AUDIO_CHANNELS 8u
+
+typedef enum pulse_engine_fader_type {
+    PULSE_ENGINE_FADER_CUBIC = 0,
+    PULSE_ENGINE_FADER_IEC = 1,
+    PULSE_ENGINE_FADER_LOG = 2
+} pulse_engine_fader_type_t;
+
+typedef enum pulse_engine_peak_type {
+    PULSE_ENGINE_PEAK_SAMPLE = 0,
+    PULSE_ENGINE_PEAK_TRUE = 1
+} pulse_engine_peak_type_t;
 
 typedef enum pulse_engine_type_category {
     PULSE_ENGINE_TYPE_INPUT = 0,
@@ -260,6 +275,36 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_load_json(
     pulse_engine_t *engine, const char *source_json, pulse_source_t **out_source);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_save_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_set_audio_channel(
+    pulse_engine_t *engine, uint32_t channel, pulse_source_t *source);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_muted(
+    pulse_source_t *source, int muted);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_monitoring(
+    pulse_source_t *source, int enabled);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_mixers(
+    pulse_source_t *source, uint32_t mixers);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_volume(
+    pulse_source_t *source, float volume);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_meter_create(
+    pulse_source_t *source, pulse_engine_fader_type_t mapping,
+    pulse_engine_peak_type_t peak_type, pulse_audio_meter_t **out_meter);
+PULSE_ENGINE_API void pulse_engine_audio_meter_release(pulse_audio_meter_t *meter);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_meter_get_levels(
+    const pulse_audio_meter_t *meter, float *magnitude, float *peak,
+    float *input_peak, uint32_t channel_capacity, uint32_t *out_channels);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_meter_set_peak_type(
+    pulse_audio_meter_t *meter, pulse_engine_peak_type_t peak_type);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_fader_create(
+    pulse_source_t *source, pulse_engine_fader_type_t type,
+    pulse_audio_fader_t **out_fader);
+PULSE_ENGINE_API void pulse_engine_audio_fader_release(pulse_audio_fader_t *fader);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_fader_set_db(
+    pulse_audio_fader_t *fader, float db);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_fader_set_deflection(
+    pulse_audio_fader_t *fader, float deflection);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_fader_get(
+    const pulse_audio_fader_t *fader, float *out_db, float *out_deflection);
+
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_settings_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_defaults_json(
