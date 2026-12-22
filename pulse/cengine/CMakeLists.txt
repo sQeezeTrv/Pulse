@@ -38,10 +38,7 @@ if(NOT SIMDE_INCLUDE_DIR)
         GIT_TAG v0.8.2
         GIT_SHALLOW TRUE
     )
-    FetchContent_GetProperties(simde)
-    if(NOT simde_POPULATED)
-        FetchContent_Populate(simde)
-    endif()
+    FetchContent_MakeAvailable(simde)
     set(SIMDE_INCLUDE_DIR "${simde_SOURCE_DIR}")
 endif()
 
@@ -55,9 +52,13 @@ target_include_directories(pulse_cengine
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${LIBOBS_INCLUDE_DIR}
-        ${SIMDE_INCLUDE_DIR}
+)
+
+# Third-party headers are system includes: keep strict diagnostics for Pulse
+# code without promoting upstream extension warnings to build failures.
+target_include_directories(pulse_cengine SYSTEM PRIVATE
+    ${LIBOBS_INCLUDE_DIR}
+    ${SIMDE_INCLUDE_DIR}
 )
 
 target_link_libraries(pulse_cengine
