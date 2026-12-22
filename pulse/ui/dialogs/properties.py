@@ -406,7 +406,7 @@ class PropertiesDialog(QDialog):
                 current = int(value or 0)
             elif fmt == 2:
                 current = float(value or 0.0)
-            elif fmt == 3:
+            elif fmt == 4:
                 current = bool(value)
             else:
                 current = str(value or "")
