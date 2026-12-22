@@ -53,6 +53,15 @@ typedef enum pulse_engine_scale_type {
     PULSE_ENGINE_SCALE_AREA = 5
 } pulse_engine_scale_type_t;
 
+typedef enum pulse_engine_type_category {
+    PULSE_ENGINE_TYPE_INPUT = 0,
+    PULSE_ENGINE_TYPE_FILTER = 1,
+    PULSE_ENGINE_TYPE_TRANSITION = 2,
+    PULSE_ENGINE_TYPE_OUTPUT = 3,
+    PULSE_ENGINE_TYPE_ENCODER = 4,
+    PULSE_ENGINE_TYPE_SERVICE = 5
+} pulse_engine_type_category_t;
+
 typedef enum pulse_engine_speakers {
     PULSE_ENGINE_SPEAKERS_MONO = 1,
     PULSE_ENGINE_SPEAKERS_STEREO = 2
@@ -197,6 +206,13 @@ typedef struct pulse_engine_transform {
  * automatically invalidated when the engine shuts down. Callers may release
  * them earlier; release functions accept NULL.
  */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_count(
+    pulse_engine_t *engine, pulse_engine_type_category_t category, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_get(
+    pulse_engine_t *engine, pulse_engine_type_category_t category, uint32_t index,
+    char *type_id, size_t type_capacity,
+    char *display_name, size_t display_name_capacity,
+    uint32_t *out_flags);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_count(
     pulse_engine_t *engine, uint32_t *out_count);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_get(
