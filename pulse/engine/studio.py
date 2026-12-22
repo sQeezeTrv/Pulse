@@ -75,18 +75,24 @@ class Studio(QObject):
             raise
 
     def shutdown(self) -> None:
+        # A failure in one subsystem must not prevent the remaining native
+        # resources (especially libobs itself) from being shut down.
+        steps = []
         if self.outputs is not None:
-            self.outputs.stop_all_blocking()
+            steps.append(("остановить выводы", self.outputs.stop_all_blocking))
         if self.scenes is not None:
-            try:
-                self.save_collection()
-            except Exception:
-                log.exception("Не удалось сохранить коллекцию сцен")
+            steps.append(("сохранить коллекцию сцен", self.save_collection))
         if self.audio is not None:
-            self.audio.shutdown()
+            steps.append(("остановить аудиоменеджер", self.audio.shutdown))
         if self.scenes is not None:
-            self.scenes.shutdown()
-        self.runtime.shutdown()
+            steps.append(("освободить коллекцию сцен", self.scenes.shutdown))
+        steps.append(("остановить libobs", self.runtime.shutdown))
+
+        for label, cleanup in steps:
+            try:
+                cleanup()
+            except Exception:
+                log.exception("Не удалось %s при завершении Pulse", label)
 
     # ==================================================================
     # Коллекции сцен
