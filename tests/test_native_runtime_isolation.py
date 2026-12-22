@@ -4,9 +4,9 @@ import ctypes
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from types import SimpleNamespace
 
 import pulse.engine.native_runtime as native_runtime
 
