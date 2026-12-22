@@ -345,6 +345,15 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_mixers(
     pulse_source_t *source, uint32_t mixers);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_volume(
     pulse_source_t *source, float volume);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_monitoring_available(
+    pulse_engine_t *engine, int *out_available);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_monitoring_device_count(
+    pulse_engine_t *engine, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_monitoring_device_get(
+    pulse_engine_t *engine, uint32_t index,
+    char *name, size_t name_capacity, char *device_id, size_t id_capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_monitoring_set(
+    pulse_engine_t *engine, const char *name, const char *device_id);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_audio_meter_create(
     pulse_source_t *source, pulse_engine_fader_type_t mapping,
     pulse_engine_peak_type_t peak_type, pulse_audio_meter_t **out_meter);
