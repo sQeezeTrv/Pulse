@@ -2113,6 +2113,33 @@ static void find_filter_by_index(
     ++lookup->index;
 }
 
+pulse_engine_result_t pulse_engine_source_output_flags(
+    const pulse_source_t *source, uint32_t *out_flags)
+{
+    if (source == NULL || source->ptr == NULL || out_flags == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_flags = obs_source_get_output_flags(source->ptr);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_get_enabled(
+    const pulse_source_t *source, int *out_enabled)
+{
+    if (source == NULL || source->ptr == NULL || out_enabled == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_enabled = obs_source_enabled(source->ptr) ? 1 : 0;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_enabled(
+    pulse_source_t *source, int enabled)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_enabled(source->ptr, enabled != 0);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_filter_count(
     const pulse_source_t *source, uint32_t *out_count)
 {
