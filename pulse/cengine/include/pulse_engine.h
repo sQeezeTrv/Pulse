@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PULSE_ENGINE_ABI_VERSION 3u
+#define PULSE_ENGINE_ABI_VERSION 4u
 
 #if defined(_WIN32)
 #  if defined(PULSE_ENGINE_BUILD)
@@ -21,6 +21,8 @@ extern "C" {
 #endif
 
 typedef struct pulse_engine pulse_engine_t;
+typedef struct pulse_scene pulse_scene_t;
+typedef struct pulse_source pulse_source_t;
 
 typedef enum pulse_engine_result {
     PULSE_ENGINE_OK = 0,
@@ -171,6 +173,36 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_get_obs_version(
     char *buffer,
     size_t capacity
 );
+
+/*
+ * Scene/source handles are opaque and owned by the engine. They are
+ * automatically invalidated when the engine shuts down. Callers may release
+ * them earlier; release functions accept NULL.
+ */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_create(
+    pulse_engine_t *engine, const char *name, pulse_scene_t **out_scene);
+PULSE_ENGINE_API void pulse_engine_scene_release(pulse_scene_t *scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_name(
+    const pulse_scene_t *scene, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_create(
+    pulse_engine_t *engine, const char *type_id, const char *name,
+    const char *settings_json, pulse_source_t **out_source);
+PULSE_ENGINE_API void pulse_engine_source_release(pulse_source_t *source);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_add_source(
+    pulse_scene_t *scene, pulse_source_t *source, int64_t *out_item_id);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_remove_item(
+    pulse_scene_t *scene, int64_t item_id);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_visible(
+    pulse_scene_t *scene, int64_t item_id, int visible);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_locked(
+    pulse_scene_t *scene, int64_t item_id, int locked);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_count(
+    const pulse_scene_t *scene, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item(
+    const pulse_scene_t *scene, uint32_t index, int64_t *out_item_id,
+    char *source_name, size_t source_name_capacity,
+    char *source_type, size_t source_type_capacity,
+    int *out_visible, int *out_locked);
 
 PULSE_ENGINE_API const char *pulse_engine_result_string(pulse_engine_result_t result);
 
