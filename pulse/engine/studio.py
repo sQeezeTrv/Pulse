@@ -248,6 +248,14 @@ class Studio(QObject):
 
         video_changed = copy.deepcopy(old.video) != new.video
         audio_changed = old.audio != new.audio
+        preview_fps_changed = old.general.preview_fps != new.general.preview_fps
+        if preview_fps_changed:
+            try:
+                self.runtime.apply_preview_fps(new.general.preview_fps)
+            except Exception as exc:
+                log.exception("Не удалось изменить частоту предпросмотра")
+                notes.append(f"Не удалось изменить частоту предпросмотра: {exc}")
+                new.general.preview_fps = old.general.preview_fps
         if video_changed:
             if self.outputs.is_busy():
                 notes.append("Разрешение и FPS нельзя менять во время записи или трансляции — "
