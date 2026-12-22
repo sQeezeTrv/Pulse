@@ -237,14 +237,22 @@ class FiltersDialog(QDialog):
         layout.addWidget(close)
         self._reload()
 
+    def _release_filters(self) -> None:
+        if getattr(self._source, "_engine", None) is not None:
+            for flt in self._filters:
+                flt.release()
+        else:
+            release_refs(self._filters)
+        self._filters = []
+
     def done(self, result) -> None:  # noqa: N802
-        release_refs(self._filters)
+        self._release_filters()
         super().done(result)
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
         engine = getattr(self._source, "_engine", None)
-        flags = catalog.output_flags(self._source.id, engine=engine)
+        flags = self._source.output_flags if engine is not None else catalog.output_flags(self._source.id)
         has_audio = catalog.source_has_audio(flags)
         has_video = catalog.source_has_video(flags)
         groups = []
@@ -259,8 +267,11 @@ class FiltersDialog(QDialog):
         return menu
 
     def _reload(self) -> None:
-        release_refs(self._filters)
-        self._filters = list_filters(self._source)
+        self._release_filters()
+        self._filters = (
+            self._source.filters() if getattr(self._source, "_engine", None) is not None
+            else list_filters(self._source)
+        )
         self.listing.blockSignals(True)
         self.listing.clear()
         for flt in self._filters:
@@ -275,18 +286,22 @@ class FiltersDialog(QDialog):
         return self._filters[row] if 0 <= row < len(self._filters) else None
 
     def _add(self, type_id: str, display: str) -> None:
-        from pylibobs import Filter
-
         taken = {flt.name for flt in self._filters}
         name = unique_name(display, taken)
         try:
-            flt = Filter.create(type_id, name, {})
+            if getattr(self._source, "_engine", None) is not None:
+                flt = self._source._engine.create_source(type_id, name, {})
+                self._source.add_filter(flt)
+                flt.release()
+            else:
+                from pylibobs import Filter
+                from pulse.engine.util import drop_ref
+                flt = Filter.create(type_id, name, {})
+                self._source.add_filter(flt)
+                drop_ref(flt)  # источник уже владеет фильтром
         except RuntimeError as exc:
             log.warning("Фильтр не создан: %s", exc)
             return
-        self._source.add_filter(flt)
-        from pulse.engine.util import drop_ref
-        drop_ref(flt)  # источник уже владеет фильтром
         self._reload()
         self.listing.setCurrentRow(self.listing.count() - 1)
         self._configure()
@@ -314,6 +329,9 @@ class FiltersDialog(QDialog):
         flt = self._selected()
         if flt is None or not 0 <= target < len(self._filters):
             return
-        self._source.filter_set_index(flt, target)
+        if getattr(self._source, "_engine", None) is not None:
+            self._source.set_filter_index(flt, target)
+        else:
+            self._source.filter_set_index(flt, target)
         self._reload()
         self.listing.setCurrentRow(target)
