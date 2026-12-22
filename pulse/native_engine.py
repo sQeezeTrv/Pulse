@@ -1753,6 +1753,26 @@ class NativeEngine:
             capacity *= 2
         raise RuntimeError("Схема свойств источника превышает допустимый размер 16 MiB.")
 
+    def input_devices(self, type_id: str) -> list[tuple[str, str]]:
+        """Return (display name, device id) choices from a source's device_id property."""
+        settings = self.source_defaults(type_id)
+        properties = self.source_properties(type_id, settings)
+        device_property = next(
+            (item for item in properties if item.get("name") == "device_id"),
+            None,
+        )
+        if device_property is None:
+            return []
+        devices = []
+        for item in device_property.get("items", []):
+            if item.get("disabled", False):
+                continue
+            name = item.get("name")
+            value = item.get("value")
+            if name is not None and value is not None:
+                devices.append((str(name), str(value)))
+        return devices
+
     def source_defaults(self, type_id: str) -> dict[str, Any]:
         if not self._started:
             raise RuntimeError("Движок не запущен.")
