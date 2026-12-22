@@ -78,7 +78,28 @@ def list_encoders(video: bool) -> list[tuple[str, str]]:
 
 
 def rate_controls(encoder_id: str) -> list[str]:
-    return ["CBR", "VBR", "CRF"] if encoder_id == "obs_x264" else ["CBR", "VBR", "CQP"]
+    if encoder_id == "obs_x264":
+        return ["CBR", "VBR", "CRF"]
+    if encoder_id == "auto":
+        return ["CBR", "VBR"]
+    return ["CBR", "VBR", "CQP"]
+
+
+def resolve_video_encoder(encoder_id: str) -> str:
+    """Resolve automatic selection to an available H.264 encoder."""
+    if encoder_id != "auto":
+        return encoder_id
+
+    available = {name for name, _label in list_encoders(video=True)}
+    for candidate in ("obs_nvenc_h264_tex", "ffmpeg_nvenc", "obs_x264"):
+        if candidate in available:
+            log.info("Автоматически выбран видеокодировщик: %s", candidate)
+            return candidate
+    if available:
+        selected = sorted(available)[0]
+        log.info("Аппаратный кодировщик не найден; выбран доступный: %s", selected)
+        return selected
+    raise RuntimeError("libobs не обнаружил доступных видеокодировщиков.")
 
 
 def video_encoder_settings(encoder_id: str, cfg: EncoderConfig) -> dict:
@@ -257,8 +278,9 @@ class OutputManager(QObject):
 
     @staticmethod
     def _make_encoders(cfg: EncoderConfig, label: str) -> tuple[VideoEncoder, AudioEncoder]:
-        venc = VideoEncoder.create(cfg.video_encoder, f"Pulse: видео ({label})",
-                                   video_encoder_settings(cfg.video_encoder, cfg))
+        encoder_id = resolve_video_encoder(cfg.video_encoder)
+        venc = VideoEncoder.create(encoder_id, f"Pulse: видео ({label})",
+                                   video_encoder_settings(encoder_id, cfg))
         try:
             aenc = AudioEncoder.create(cfg.audio_encoder, f"Pulse: звук ({label})",
                                        {"bitrate": cfg.audio_bitrate}, 0)
