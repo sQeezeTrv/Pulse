@@ -135,3 +135,42 @@ def test_dropped_percent_is_calculated_from_output_frames():
 
     assert OutputStats(dropped=5, total_frames=100).dropped_percent == 5.0
     assert OutputStats(dropped=0, total_frames=0).dropped_percent == 0.0
+
+
+
+def test_auto_encoder_prefers_texture_nvenc(monkeypatch):
+    import pulse.engine.outputs as outputs
+
+    monkeypatch.setattr(outputs, "list_encoders", lambda video: [
+        ("obs_x264", "x264"),
+        ("obs_nvenc_h264_tex", "NVIDIA NVENC"),
+    ])
+
+    assert outputs.resolve_video_encoder("auto") == "obs_nvenc_h264_tex"
+
+
+def test_auto_encoder_falls_back_to_x264(monkeypatch):
+    import pulse.engine.outputs as outputs
+
+    monkeypatch.setattr(outputs, "list_encoders", lambda video: [
+        ("obs_x264", "x264"),
+    ])
+
+    assert outputs.resolve_video_encoder("auto") == "obs_x264"
+
+
+def test_explicit_encoder_selection_is_preserved(monkeypatch):
+    import pulse.engine.outputs as outputs
+
+    monkeypatch.setattr(outputs, "list_encoders", lambda video: [])
+
+    assert outputs.resolve_video_encoder("obs_x264") == "obs_x264"
+
+
+def test_auto_encoder_fails_clearly_when_no_video_encoder_exists(monkeypatch):
+    import pulse.engine.outputs as outputs
+
+    monkeypatch.setattr(outputs, "list_encoders", lambda video: [])
+
+    with pytest.raises(RuntimeError, match="не обнаружил доступных видеокодировщиков"):
+        outputs.resolve_video_encoder("auto")
