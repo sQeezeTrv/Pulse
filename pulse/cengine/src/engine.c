@@ -516,6 +516,85 @@ pulse_engine_result_t pulse_engine_configure_media(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_reset_video(
+    pulse_engine_t *engine, const pulse_engine_media_config_t *config)
+{
+    struct obs_video_info video_info = {0};
+    char *graphics_module;
+    int result;
+
+    if (engine == NULL || config == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    if (!valid_media_config(config))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    graphics_module = copy_string(config->graphics_module);
+    if (graphics_module == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+    if (config->nix_platform != PULSE_ENGINE_NIX_PLATFORM_UNCHANGED)
+        obs_set_nix_platform((enum obs_nix_platform_type)config->nix_platform);
+#endif
+
+    video_info.graphics_module = graphics_module;
+    video_info.fps_num = config->fps_num;
+    video_info.fps_den = config->fps_den;
+    video_info.base_width = config->base_width;
+    video_info.base_height = config->base_height;
+    video_info.output_width = config->output_width;
+    video_info.output_height = config->output_height;
+    video_info.output_format = VIDEO_FORMAT_NV12;
+    video_info.gpu_conversion = true;
+    video_info.scale_type = (enum obs_scale_type)config->scale_type;
+
+    result = obs_reset_video(&video_info);
+    if (result != OBS_VIDEO_SUCCESS) {
+        free(graphics_module);
+        return PULSE_ENGINE_ERROR_VIDEO_INIT_FAILED;
+    }
+
+    free(engine->graphics_module);
+    engine->graphics_module = graphics_module;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_reset_audio(
+    pulse_engine_t *engine, uint32_t sample_rate, pulse_engine_speakers_t speakers)
+{
+    struct obs_audio_info audio_info = {0};
+    if (engine == NULL || sample_rate == 0 ||
+        (speakers != PULSE_ENGINE_SPEAKERS_MONO &&
+         speakers != PULSE_ENGINE_SPEAKERS_STEREO))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    audio_info.samples_per_sec = sample_rate;
+    audio_info.speakers = speakers == PULSE_ENGINE_SPEAKERS_MONO
+        ? SPEAKERS_MONO : SPEAKERS_STEREO;
+    return obs_reset_audio(&audio_info)
+        ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_AUDIO_INIT_FAILED;
+}
+
+pulse_engine_result_t pulse_engine_get_runtime_stats(
+    pulse_engine_t *engine, double *out_fps, uint64_t *out_frame_time_ns,
+    uint32_t *out_lagged_frames, uint32_t *out_total_frames)
+{
+    if (engine == NULL || out_fps == NULL || out_frame_time_ns == NULL ||
+        out_lagged_frames == NULL || out_total_frames == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    *out_fps = obs_get_active_fps();
+    *out_frame_time_ns = obs_get_average_frame_time_ns();
+    *out_lagged_frames = obs_get_lagged_frames();
+    *out_total_frames = obs_get_total_frames();
+    return PULSE_ENGINE_OK;
+}
+
 static bool valid_module_list(
     const pulse_engine_module_t *modules,
     uint32_t module_count)
