@@ -260,6 +260,16 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_load_json(
     pulse_engine_t *engine, const char *source_json, pulse_source_t **out_source);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_save_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_settings_json(
+    const pulse_source_t *source, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_defaults_json(
+    pulse_engine_t *engine, const char *type_id, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_add_filter(
+    pulse_source_t *source, pulse_source_t *filter);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_remove_filter(
+    pulse_source_t *source, pulse_source_t *filter);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_filter_index(
+    pulse_source_t *source, pulse_source_t *filter, uint32_t index);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_name(
     pulse_source_t *source, const char *name);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_update_json(
