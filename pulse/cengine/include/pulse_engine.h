@@ -214,7 +214,11 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_load_modules(
 /* Shuts down libobs if this handle successfully started it. */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine);
 
-/* Safe to call after start; performs shutdown before freeing the handle. */
+/*
+ * Performs shutdown before freeing the handle. If shutdown cannot detach an
+ * active callback, the handle is retained rather than freeing live callback
+ * state; the caller should retry shutdown.
+ */
 PULSE_ENGINE_API void pulse_engine_destroy(pulse_engine_t *engine);
 
 PULSE_ENGINE_API pulse_engine_state_t pulse_engine_get_state(const pulse_engine_t *engine);
@@ -253,6 +257,11 @@ typedef struct pulse_engine_transform {
  * Scene/source handles are opaque and owned by the engine. They are
  * automatically invalidated when the engine shuts down. Callers may release
  * them earlier; release functions accept NULL.
+ *
+ * The host must serialize engine API calls that create, mutate, enumerate or
+ * release handles. The C handle registries are not internally locked. The
+ * raw-video callback is the only API path invoked concurrently by libobs;
+ * callbacks must not call back into the engine API.
  */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_count(
     pulse_engine_t *engine, pulse_engine_type_category_t category, uint32_t *out_count);
