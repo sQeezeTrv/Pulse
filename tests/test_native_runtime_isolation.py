@@ -263,3 +263,55 @@ def test_native_engine_keeps_ctypes_video_callback_alive_until_removal():
 
     assert engine._raw_video_callback is None
 
+def test_native_source_load_rolls_back_partial_python_wrapping_without_dropping_outputs():
+    from pulse.native_engine import NativeEngine
+
+    class FakeLib:
+        clear_calls = 0
+
+        @staticmethod
+        def pulse_engine_load_sources_json(_handle, _payload, scene_count, source_count):
+            scene_count._obj.value = 1
+            source_count._obj.value = 1
+            return 0
+
+        @staticmethod
+        def pulse_engine_scene_get(_handle, _index, out_pointer):
+            out_pointer._obj.value = 101
+            return 0
+
+        @staticmethod
+        def pulse_engine_source_get(_handle, _index, _out_pointer):
+            return 2
+
+        def pulse_engine_clear_sources(self, _handle):
+            self.clear_calls += 1
+            return 0
+
+    engine = NativeEngine.__new__(NativeEngine)
+    engine._lib = FakeLib()
+    engine._handle = ctypes.c_void_p(1)
+    engine._started = True
+    engine.scenes = [SimpleNamespace(_pointer=ctypes.c_void_p(11))]
+    engine.sources = [SimpleNamespace(_pointer=ctypes.c_void_p(12))]
+    engine.meters = []
+    engine.faders = []
+    engine.outputs = [SimpleNamespace(_pointer=ctypes.c_void_p(21))]
+    engine.encoders = [SimpleNamespace(_pointer=ctypes.c_void_p(22))]
+    engine.services = [SimpleNamespace(_pointer=ctypes.c_void_p(23))]
+    engine._check = lambda result: (_ for _ in ()).throw(
+        RuntimeError("simulated source wrapper failure")
+    ) if result else None
+
+    with pytest.raises(RuntimeError, match="simulated source wrapper failure"):
+        engine.load_sources([{"name": "source"}])
+
+    assert engine._lib.clear_calls == 1
+    assert engine.scenes == []
+    assert engine.sources == []
+    assert engine.meters == []
+    assert engine.faders == []
+    assert engine.outputs[0]._pointer.value == 21
+    assert engine.encoders[0]._pointer.value == 22
+    assert engine.services[0]._pointer.value == 23
+
