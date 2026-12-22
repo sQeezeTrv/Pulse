@@ -252,7 +252,10 @@ class FiltersDialog(QDialog):
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
         engine = getattr(self._source, "_engine", None)
-        flags = self._source.output_flags if engine is not None else catalog.output_flags(self._source.id)
+        flags = (
+            self._source.output_flags if engine is not None
+            else catalog.output_flags(self._source.id)
+        )
         has_audio = catalog.source_has_audio(flags)
         has_video = catalog.source_has_video(flags)
         groups = []
@@ -291,8 +294,10 @@ class FiltersDialog(QDialog):
         try:
             if getattr(self._source, "_engine", None) is not None:
                 flt = self._source._engine.create_source(type_id, name, {})
-                self._source.add_filter(flt)
-                flt.release()
+                try:
+                    self._source.add_filter(flt)
+                finally:
+                    flt.release()
             else:
                 from pylibobs import Filter
                 from pulse.engine.util import drop_ref
