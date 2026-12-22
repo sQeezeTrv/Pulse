@@ -165,11 +165,20 @@ static bool find_scene_item(obs_scene_t *scene, obs_sceneitem_t *item, void *par
 {
     scene_item_lookup_t *lookup = param;
     (void)scene;
-    if (lookup->target == UINT32_MAX || lookup->index == lookup->target)
+    if (lookup->target != UINT32_MAX && lookup->index == lookup->target)
         lookup->item = item;
     ++lookup->index;
     ++lookup->count;
-    return lookup->item == NULL || lookup->target == UINT32_MAX;
+    return lookup->item == NULL;
+}
+
+static bool count_scene_items(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
+{
+    scene_item_lookup_t *lookup = param;
+    (void)scene;
+    (void)item;
+    ++lookup->count;
+    return true;
 }
 
 pulse_engine_result_t pulse_engine_create(
@@ -572,21 +581,6 @@ pulse_engine_result_t pulse_engine_scene_add_source(
     return PULSE_ENGINE_OK;
 }
 
-static obs_sceneitem_t *get_scene_item_by_id(obs_scene_t *scene, int64_t item_id)
-{
-    scene_item_lookup_t lookup = {UINT32_MAX, 0, NULL, 0};
-    obs_scene_enum_items(scene, find_scene_item, &lookup);
-    if (lookup.item != NULL && obs_sceneitem_get_id(lookup.item) == item_id)
-        return lookup.item;
-
-    /* IDs are not positional; perform an explicit scan. */
-    lookup.target = UINT32_MAX;
-    lookup.index = 0;
-    lookup.item = NULL;
-    lookup.count = 0;
-    /* A small local callback context is used below through a second pass. */
-    return NULL;
-}
 
 typedef struct scene_item_id_lookup {
     int64_t id;
@@ -655,7 +649,7 @@ pulse_engine_result_t pulse_engine_scene_get_item_count(
     scene_item_lookup_t lookup = {UINT32_MAX, 0, NULL, 0};
     if (scene == NULL || scene->ptr == NULL || out_count == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
-    obs_scene_enum_items(scene->ptr, find_scene_item, &lookup);
+    obs_scene_enum_items(scene->ptr, count_scene_items, &lookup);
     *out_count = lookup.count;
     return PULSE_ENGINE_OK;
 }
