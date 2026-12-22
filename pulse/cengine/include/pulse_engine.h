@@ -249,6 +249,19 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_transform(
     const pulse_scene_t *scene, int64_t item_id, pulse_engine_transform_t *transform);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_transform(
     pulse_scene_t *scene, int64_t item_id, const pulse_engine_transform_t *transform);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_name(
+    pulse_scene_t *scene, const char *name);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_duplicate(
+    pulse_scene_t *scene, const char *new_name, int copy_sources,
+    pulse_scene_t **out_scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_add_scene(
+    pulse_scene_t *scene, pulse_scene_t *nested_scene, int64_t *out_item_id);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_load_json(
+    pulse_engine_t *engine, const char *source_json, pulse_source_t **out_source);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_save_json(
+    const pulse_source_t *source, char *buffer, size_t capacity);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_name(
+    pulse_source_t *source, const char *name);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_update_json(
     pulse_source_t *source, const char *settings_json);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_info(
