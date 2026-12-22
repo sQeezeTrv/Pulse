@@ -85,8 +85,11 @@ class PreviewWidget(QWidget):
         self.update()
 
     def set_frame(self, frame: Frame) -> None:
+        # QImage borrows the Python buffer; replace the old image before
+        # dropping the Frame that owns its backing bytes.
+        image = QImage(frame.data, frame.width, frame.height, frame.stride, QImage.Format.Format_RGB32)
+        self._image = image
         self._frame = frame
-        self._image = QImage(frame.data, frame.width, frame.height, frame.stride, QImage.Format.Format_RGB32)
         self.update()
 
     def last_image(self) -> QImage | None:
