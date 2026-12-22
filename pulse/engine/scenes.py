@@ -8,7 +8,7 @@ import logging
 import time
 from dataclasses import replace
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import Signal
 
 from pylibobs import (
     Alignment,
@@ -27,6 +27,7 @@ from pylibobs import (
 )
 from pylibobs._ffi import ffi, get_lib
 
+from pulse.engine.scene_base import SceneCollectionBase
 from pulse.engine import geometry
 from pulse.engine.util import adopt_borrowed, dispose_source, drop_ref, name_taken, unique_name
 
@@ -75,7 +76,7 @@ class ItemRef:
         return geometry.item_box(self.item)
 
 
-class SceneCollection(QObject):
+class SceneCollection(SceneCollectionBase):
     """Модель сцен. Все вызовы — из потока GUI."""
 
     scenes_changed = Signal()           # список сцен/порядок/имена
