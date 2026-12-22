@@ -256,6 +256,11 @@ typedef struct pulse_engine_transform {
  */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_count(
     pulse_engine_t *engine, pulse_engine_type_category_t category, uint32_t *out_count);
+/*
+ * out_flags contains OBS source output flags for input/filter/transition
+ * categories, encoder kind (0=audio, 1=video) for encoders, and zero for
+ * output/service categories.
+ */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_get(
     pulse_engine_t *engine, pulse_engine_type_category_t category, uint32_t index,
     char *type_id, size_t type_capacity,
