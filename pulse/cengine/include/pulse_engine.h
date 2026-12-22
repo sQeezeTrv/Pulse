@@ -439,6 +439,12 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_set_size(
     pulse_source_t *transition, uint32_t width, uint32_t height);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_set_program(
     pulse_source_t *transition);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_output_flags(
+    const pulse_source_t *source, uint32_t *out_flags);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_enabled(
+    const pulse_source_t *source, int *out_enabled);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_enabled(
+    pulse_source_t *source, int enabled);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_filter_count(
     const pulse_source_t *source, uint32_t *out_count);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_filter_get(
