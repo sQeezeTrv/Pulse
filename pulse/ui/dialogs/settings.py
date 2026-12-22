@@ -58,7 +58,7 @@ class EncoderEditor(QGroupBox):
 
         self.video_encoder = QComboBox()
         if self._allow_auto:
-            self.video_encoder.addItem("Авто (NVENC, если доступен; иначе программный)", "auto")
+            self.video_encoder.addItem("Авто (аппаратный H.264, если доступен; иначе x264)", "auto")
         for encoder_id, name in list_encoders(video=True):
             self.video_encoder.addItem(name, encoder_id)
         self._select(self.video_encoder, cfg.video_encoder)
