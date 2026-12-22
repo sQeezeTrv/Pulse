@@ -791,7 +791,12 @@ class NativeScene:
             self._pointer = None
 
 
+_RawVideoCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
+
+
 class NativeEngine:
+    raw_video_callback_type = _RawVideoCallback
+
     """Owner of one process-global libobs context through Pulse C ABI."""
 
     def __init__(self, *, libobs_path: str | None = None, library_path: str | None = None):
@@ -839,6 +844,13 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int
         ]
         lib.pulse_engine_reset_audio.restype = ctypes.c_int
+        lib.pulse_engine_add_raw_video_callback.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32,
+            ctypes.c_uint32, _RawVideoCallback, ctypes.c_void_p,
+        ]
+        lib.pulse_engine_add_raw_video_callback.restype = ctypes.c_int
+        lib.pulse_engine_remove_raw_video_callback.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_remove_raw_video_callback.restype = ctypes.c_int
         lib.pulse_engine_get_runtime_stats.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
             ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint32),
@@ -1417,6 +1429,22 @@ class NativeEngine:
             self._handle, buffer, len(buffer)
         ))
         return buffer.value.decode("utf-8", errors="replace")
+
+    def add_raw_video_callback(
+        self, width: int, height: int, format: int, frame_rate_divisor: int,
+        callback: _RawVideoCallback, param: int,
+    ) -> None:
+        if not self.started:
+            raise RuntimeError("C Engine не запущен.")
+        self._check(self._lib.pulse_engine_add_raw_video_callback(
+            self._handle, width, height, format, frame_rate_divisor,
+            callback, ctypes.c_void_p(param),
+        ))
+
+    def remove_raw_video_callback(self) -> None:
+        if not self.started:
+            return
+        self._check(self._lib.pulse_engine_remove_raw_video_callback(self._handle))
 
     def runtime_stats(self) -> dict[str, float | int]:
         fps = ctypes.c_double()
