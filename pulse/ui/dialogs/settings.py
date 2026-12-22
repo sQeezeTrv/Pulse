@@ -48,14 +48,17 @@ def _form(group_title: str | None = None) -> tuple[QWidget, QFormLayout]:
 # ----------------------------------------------------------------------
 
 class EncoderEditor(QGroupBox):
-    def __init__(self, title: str, cfg: EncoderConfig, parent=None):
+    def __init__(self, title: str, cfg: EncoderConfig, parent=None, *, allow_auto: bool = False):
         super().__init__(title, parent)
         self._cfg = cfg
+        self._allow_auto = allow_auto
         form = QFormLayout(self)
         form.setVerticalSpacing(10)
         form.setHorizontalSpacing(16)
 
         self.video_encoder = QComboBox()
+        if self._allow_auto:
+            self.video_encoder.addItem("Авто (NVENC, если доступен; иначе программный)", "auto")
         for encoder_id, name in list_encoders(video=True):
             self.video_encoder.addItem(name, encoder_id)
         self._select(self.video_encoder, cfg.video_encoder)
@@ -248,7 +251,7 @@ class StreamPage(QWidget):
         rform.addRow("Максимум попыток", self.retries)
         outer.addWidget(reconnect_box)
 
-        self.encoder = EncoderEditor("Кодирование трансляции", cfg.stream.encoder)
+        self.encoder = EncoderEditor("Кодирование трансляции", cfg.stream.encoder, allow_auto=True)
         outer.addWidget(self.encoder)
         outer.addStretch(1)
 
