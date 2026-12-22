@@ -220,6 +220,63 @@ class PropertiesDialog(QDialog):
             line.textChanged.connect(lambda v, n=name: self._set(n, v))
             return line, description
 
+        if kind == 10:  # OBS_PROPERTY_EDITABLE_LIST
+            box = QWidget()
+            layout = QVBoxLayout(box)
+            layout.setContentsMargins(0, 0, 0, 0)
+            listing = QListWidget()
+            listing.setMinimumHeight(110)
+            entries = value if isinstance(value, list) else []
+            for entry in entries:
+                if isinstance(entry, dict):
+                    listing.addItem(str(entry.get("value", "")))
+            buttons = QHBoxLayout()
+
+            def commit_list():
+                self._set(name, [
+                    {"value": listing.item(index).text(),
+                     "selected": False, "hidden": False}
+                    for index in range(listing.count())
+                ])
+
+            def add_files():
+                files, _ = QFileDialog.getOpenFileNames(
+                    self, "Добавить файлы", "", ""
+                )
+                for file_path in files:
+                    listing.addItem(file_path)
+                if files:
+                    commit_list()
+
+            def remove_files():
+                for item in listing.selectedItems():
+                    listing.takeItem(listing.row(item))
+                commit_list()
+
+            def move_file(delta):
+                current_row = listing.currentRow()
+                target_row = current_row + delta
+                if current_row < 0 or not 0 <= target_row < listing.count():
+                    return
+                listing.insertItem(target_row, listing.takeItem(current_row))
+                listing.setCurrentRow(target_row)
+                commit_list()
+
+            for button_text, handler in (
+                ("Добавить…", add_files),
+                ("Удалить", remove_files),
+                ("↑", lambda: move_file(-1)),
+                ("↓", lambda: move_file(1)),
+            ):
+                action_button = QPushButton(button_text)
+                action_button.clicked.connect(
+                    lambda _=False, callback=handler: callback()
+                )
+                buttons.addWidget(action_button)
+            layout.addWidget(listing)
+            layout.addLayout(buttons)
+            return box, description
+
         if kind == 9:  # OBS_PROPERTY_FONT
             state = dict(value) if isinstance(value, dict) else {}
             button = QPushButton()
