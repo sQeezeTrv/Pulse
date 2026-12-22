@@ -396,9 +396,13 @@ class AudioPage(QWidget):
         monitor, mform = _form("Мониторинг и индикаторы")
         self.monitor_dev = QComboBox()
         self.monitor_dev.addItem("По умолчанию", ("", "default"))
-        if monitoring_available():
-            for name, device_id in monitoring_devices():
-                self.monitor_dev.addItem(name, (name, device_id))
+        try:
+            available = monitoring_available()
+            monitor_options = monitoring_devices() if available else []
+        except Exception:
+            monitor_options = []
+        for name, device_id in monitor_options:
+            self.monitor_dev.addItem(name, (name, device_id))
         for i in range(self.monitor_dev.count()):
             if self.monitor_dev.itemData(i)[1] == cfg.audio.monitoring_device_id:
                 self.monitor_dev.setCurrentIndex(i)
@@ -429,7 +433,10 @@ class AudioPage(QWidget):
 
             devices = AudioManager.input_devices(type_id)
         else:
-            devices = engine.input_devices(type_id)
+            try:
+                devices = engine.input_devices(type_id)
+            except Exception:
+                devices = []
         for name, device_id in devices:
             if device_id != "default":
                 combo.addItem(name, device_id)
