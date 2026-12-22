@@ -37,6 +37,30 @@ _SCALE_TYPES = {
     "area": ScaleType.AREA,
 }
 
+# ctypes declarations for libobs' raw-video callback ABI.
+class _RawVideoData(ctypes.Structure):
+    _fields_ = [
+        ("data", ctypes.POINTER(ctypes.c_uint8) * 8),
+        ("linesize", ctypes.c_uint32 * 8),
+        ("timestamp", ctypes.c_uint64),
+    ]
+
+
+class _VideoScaleInfo(ctypes.Structure):
+    _fields_ = [
+        ("format", ctypes.c_int),
+        ("width", ctypes.c_uint32),
+        ("height", ctypes.c_uint32),
+        ("range", ctypes.c_int),
+        ("colorspace", ctypes.c_int),
+    ]
+
+
+_RawVideoCallback = ctypes.CFUNCTYPE(
+    None, ctypes.c_void_p, ctypes.POINTER(_RawVideoData)
+)
+
+
 class ObsRuntime(PreviewRuntimeBase):
     """Владелец контекста libobs. Все методы вызываются из потока GUI."""
 
