@@ -795,9 +795,9 @@ _RawVideoCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
 
 
 class NativeEngine:
-    raw_video_callback_type = _RawVideoCallback
-
     """Owner of one process-global libobs context through Pulse C ABI."""
+
+    raw_video_callback_type = _RawVideoCallback
 
     def __init__(self, *, libobs_path: str | None = None, library_path: str | None = None):
         self.libobs_path = libobs_path or bootstrap.configure()
