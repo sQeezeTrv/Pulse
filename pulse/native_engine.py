@@ -1816,18 +1816,22 @@ class NativeEngine:
 
     def shutdown(self) -> None:
         handle = self._handle
-        was_started = self._started
+        if not handle:
+            self._started = False
+            self._raw_video_callback = None
+            self._invalidate_handles()
+            return
+
+        # Keep the handle and callback references intact if C teardown fails.
+        # The caller may retry; freeing the callback parameter early is unsafe.
+        if self._started:
+            self._check(self._lib.pulse_engine_shutdown(handle))
+        self._lib.pulse_engine_destroy(handle)
+
         self._handle = ctypes.c_void_p()
         self._started = False
-        result = 0
-        if handle:
-            if was_started:
-                result = self._lib.pulse_engine_shutdown(handle)
-            self._lib.pulse_engine_destroy(handle)
         self._raw_video_callback = None
         self._invalidate_handles()
-        if result != 0:
-            self._check(result)
 
     def __enter__(self) -> "NativeEngine":
         return self
