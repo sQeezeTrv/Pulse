@@ -23,12 +23,6 @@ QT_FRONTEND_MODULES = frozenset({
 
 def _linux_layouts(lib_dir: Path) -> list[tuple[str, Path, str]]:
     multiarch = sysconfig.get_config_var("MULTIARCH") or ""
-    lib_subdirs = [f"lib/{multiarch}", "lib"] if multiarch else ["lib"]
-    layouts: list[tuple[str, Path, str]] = []
-
-    # Prefer paths adjacent to the actual libobs library, then standard
-    # distribution prefixes. This covers /usr/lib, multiarch Debian paths,
-    # and /usr/local installations without assuming one package layout.
     if lib_dir.name in {"lib", "lib64"}:
         install_prefix = lib_dir.parent
     elif lib_dir.parent.name in {"lib", "lib64"}:
@@ -36,32 +30,24 @@ def _linux_layouts(lib_dir: Path) -> list[tuple[str, Path, str]]:
     else:
         install_prefix = lib_dir.parent
 
-    layouts.extend([
-        ("flat", lib_dir / "obs-modules" / "core",
-         str(install_prefix / "share" / "obs" / "obs-modules" / "core" / "%module%")),
-        ("flat", lib_dir / "obs-plugins",
-         str(install_prefix / "share" / "obs" / "obs-plugins" / "%module%")),
-    ])
+    lib_subdirs = [f"lib/{multiarch}", "lib"] if multiarch else ["lib"]
+    directories = [lib_dir]
+    directories.extend(install_prefix / subdir for subdir in lib_subdirs)
 
-    for prefix in (Path("/usr/local"), Path("/usr")):
-        for lib_subdir in lib_subdirs:
-            directory = prefix / lib_subdir
-            layouts.extend([
-                ("flat", directory / "obs-modules" / "core",
-                 str(prefix / "share" / "obs" / "obs-modules" / "core" / "%module%")),
-                ("flat", directory / "obs-plugins",
-                 str(prefix / "share" / "obs" / "obs-plugins" / "%module%")),
-            ])
-
-    # Preserve order while removing duplicate directory entries.
-    unique: list[tuple[str, Path, str]] = []
+    layouts: list[tuple[str, Path, str]] = []
     seen: set[Path] = set()
-    for kind, base, data in layouts:
-        normalized = base.resolve()
-        if normalized not in seen:
-            seen.add(normalized)
-            unique.append((kind, base, data))
-    return unique
+    for directory in directories:
+        for kind, base, data in (
+            ("flat", directory / "obs-modules" / "core",
+             str(install_prefix / "share" / "obs" / "obs-modules" / "core" / "%module%")),
+            ("flat", directory / "obs-plugins",
+             str(install_prefix / "share" / "obs" / "obs-plugins" / "%module%")),
+        ):
+            normalized = base.resolve()
+            if normalized not in seen:
+                seen.add(normalized)
+                layouts.append((kind, base, data))
+    return layouts
 
 
 def _module_layouts(lib_dir: Path, system: str) -> list[tuple[str, Path, str]]:
