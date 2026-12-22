@@ -46,13 +46,33 @@ class Studio(QObject):
     # ==================================================================
 
     def start(self) -> None:
-        self.runtime.start()
-        self.scenes = SceneCollection(self.runtime.canvas_size, self)
-        self.audio = AudioManager(self.scenes, self.config.audio, self)
-        self.outputs = OutputManager(self.config, self)
-        for emitter in (self.scenes, self.audio, self.outputs):
-            emitter.error.connect(self.error)
-        self._open_collection(self.collection_name)
+        try:
+            self.runtime.start()
+            self.scenes = SceneCollection(self.runtime.canvas_size, self)
+            self.audio = AudioManager(self.scenes, self.config.audio, self)
+            self.outputs = OutputManager(self.config, self)
+            for emitter in (self.scenes, self.audio, self.outputs):
+                emitter.error.connect(self.error)
+            self._open_collection(self.collection_name)
+        except Exception:
+            # Startup is transactional: never leave a half-built Studio alive.
+            # In particular, do not call shutdown() here because it saves the
+            # partially restored collection over the user's last good file.
+            for label, cleanup in (
+                ("audio manager", self.audio.shutdown if self.audio is not None else None),
+                ("scene collection", self.scenes.shutdown if self.scenes is not None else None),
+                ("libobs runtime", self.runtime.shutdown),
+            ):
+                if cleanup is None:
+                    continue
+                try:
+                    cleanup()
+                except Exception:
+                    log.exception("Не удалось очистить %s после ошибки запуска", label)
+            self.outputs = None
+            self.audio = None
+            self.scenes = None
+            raise
 
     def shutdown(self) -> None:
         if self.outputs is not None:
