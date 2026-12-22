@@ -31,6 +31,12 @@ def make_runtime():
     runtime._preview_stats_frames = 0
     runtime._preview_stats_at = 1.0
     runtime._preview_fps = 0.0
+    runtime._preview_display_total = 0
+    runtime._preview_stats_display = 0
+    runtime._preview_bytes_total = 0
+    runtime._preview_stats_bytes = 0
+    runtime._preview_display_fps = 0.0
+    runtime._preview_mb_s = 0.0
     runtime._last_frame_received_ns = 0
     return runtime
 
@@ -51,6 +57,8 @@ def test_preview_keeps_only_latest_frame_and_counts_received_frames(monkeypatch)
 
     stats = runtime.stats()
     assert stats.preview_fps == 2.0
+    assert stats.preview_display_fps == 1.0
+    assert stats.preview_mb_s == pytest.approx(32 / (1024 * 1024))
     assert stats.preview_age_ms == 0.0
     assert stats.fps == 60.0
     assert stats.lagged_frames == 3
