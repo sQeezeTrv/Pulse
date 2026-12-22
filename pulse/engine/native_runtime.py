@@ -75,8 +75,12 @@ class NativeObsRuntime(ObsRuntime):
         except Exception:
             self._started = False
             self._remove_preview_callback()
-            native.shutdown()
-            self.native = None
+            try:
+                native.shutdown()
+            finally:
+                self._callback = None
+                self._bridge = None
+                self.native = None
             raise
 
     def _install_preview_callback(
@@ -136,6 +140,10 @@ class NativeObsRuntime(ObsRuntime):
     def _remove_preview_callback(self) -> bool:
         if self._callback is None:
             return True
+        # The optional-extension fallback uses the legacy five-item callback
+        # record and must be removed by the base runtime's libobs adapter.
+        if not isinstance(self._callback, tuple) or len(self._callback) != 2:
+            return super()._remove_preview_callback()
         if self.native is None or not self.native.started:
             self._callback = None
             self._bridge = None
@@ -194,4 +202,7 @@ class NativeObsRuntime(ObsRuntime):
             try:
                 self.native.shutdown()
             finally:
+                # C Engine shutdown removes any remaining raw-video callback.
+                self._callback = None
+                self._bridge = None
                 self.native = None
