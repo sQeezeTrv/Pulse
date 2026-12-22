@@ -156,7 +156,20 @@ class Studio(QObject):
             return None
         except (OSError, ValueError) as exc:
             raise ValueError(f"Не удалось прочитать коллекцию «{path.stem}»: {exc}") from exc
-        if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
+        valid = isinstance(data, dict) and isinstance(data.get("sources"), list)
+        if valid:
+            scene_order = data.get("scene_order", [])
+            transition = data.get("transition", {})
+            current_scene = data.get("current_scene")
+            audio_channels = data.get("audio_channels", {})
+            valid = (
+                isinstance(scene_order, list)
+                and all(isinstance(name, str) for name in scene_order)
+                and isinstance(transition, dict)
+                and (current_scene is None or isinstance(current_scene, str))
+                and isinstance(audio_channels, dict)
+            )
+        if not valid:
             raise ValueError(f"Файл «{path.name}» не имеет корректного формата коллекции Pulse.")
         return data
 
