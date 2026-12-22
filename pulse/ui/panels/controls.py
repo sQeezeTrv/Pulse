@@ -9,7 +9,7 @@ from pulse.engine import catalog
 from pulse.engine.outputs import (
     STATE_ACTIVE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING, OutputManager,
 )
-from pulse.engine.scenes import SceneCollection
+from pulse.engine.scene_base import SceneCollectionBase as SceneCollection
 from pulse.ui import theme
 from pulse.ui.dialogs.properties import edit_source_properties
 
