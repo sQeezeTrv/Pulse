@@ -24,14 +24,11 @@ from pylibobs import (
 from pylibobs._ffi import get_lib
 
 from pulse.config import AppConfig, EncoderConfig
+from pulse.engine.states import (
+    STATE_ACTIVE, STATE_IDLE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING,
+)
 
 log = logging.getLogger(__name__)
-
-STATE_IDLE = "idle"
-STATE_STARTING = "starting"
-STATE_ACTIVE = "active"
-STATE_RECONNECTING = "reconnecting"
-STATE_STOPPING = "stopping"
 
 START_TIMEOUT_SECONDS = 45.0
 STOP_TIMEOUT_SECONDS = 15.0
