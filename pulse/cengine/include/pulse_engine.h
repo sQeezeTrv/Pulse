@@ -223,6 +223,7 @@ typedef struct pulse_engine_transform {
     uint32_t alignment;
     int32_t bounds_type;
     uint32_t bounds_alignment;
+    int32_t bounds_crop;
     double bounds_width;
     double bounds_height;
     int32_t crop_left;
@@ -275,6 +276,8 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_count(
     const pulse_scene_t *scene, uint32_t *out_count);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_order(
     pulse_scene_t *scene, int64_t item_id, int32_t position);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_box(
+    const pulse_scene_t *scene, int64_t item_id, double corners_xy[8]);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_transform(
     const pulse_scene_t *scene, int64_t item_id, pulse_engine_transform_t *transform);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_transform(
