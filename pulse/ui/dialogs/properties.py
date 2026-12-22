@@ -57,9 +57,13 @@ class PropertiesDialog(QDialog):
                  on_change: Callable[[], None] | None = None):
         super().__init__(parent)
         self._source = source
+        self._native = callable(getattr(source, "property_schema", None))
         self._on_change = on_change
-        self._snapshot = settings_snapshot(source)
-        self._props: Properties | None = None
+        self._snapshot = (
+            json.dumps(source.settings(), ensure_ascii=False, separators=(",", ":"))
+            if self._native else settings_snapshot(source)
+        )
+        self._props: Any = None
         self._fields: dict[str, _Field] = {}
         self._signature: tuple = ()
         self._pending: dict[str, Any] = {}
@@ -88,11 +92,19 @@ class PropertiesDialog(QDialog):
     # Построение формы
     # ------------------------------------------------------------------
 
-    def _load_props(self) -> tuple[Properties, OBSData]:
+    def _load_props(self) -> tuple[Any, Any]:
+        if self._native:
+            return self._source.property_schema(), self._source.settings()
         return Properties.from_source(self._source), self._source.get_settings()
 
     @staticmethod
-    def _make_signature(props: Properties) -> tuple:
+    def _make_signature(props: Any) -> tuple:
+        if props and isinstance(props[0], dict):
+            return tuple(
+                (p.get("name"), p.get("visible", True), p.get("enabled", True),
+                 len(p.get("items", ())))
+                for p in props
+            )
         return tuple((p.name, p.visible, p.enabled, len(p.items)) for p in props)
 
     def _rebuild(self) -> None:
@@ -107,15 +119,29 @@ class PropertiesDialog(QDialog):
             form.setHorizontalSpacing(14)
             form.setVerticalSpacing(10)
             for prop in self._props:
-                if not prop.visible:
-                    continue
-                row = self._make_row(prop, data)
-                if row is None:
-                    continue
-                widget, label_text = row
-                widget.setEnabled(prop.enabled)
-                if prop.long_description:
-                    widget.setToolTip(prop.long_description)
+                if self._native:
+                    if not prop.get("visible", True):
+                        continue
+                    row = self._make_native_row(prop, data)
+                    if row is None:
+                        continue
+                    widget, label_text = row
+                    enabled = prop.get("enabled", True)
+                    long_description = prop.get("long_description", "")
+                    field_name = prop.get("name", "")
+                else:
+                    if not prop.visible:
+                        continue
+                    row = self._make_row(prop, data)
+                    if row is None:
+                        continue
+                    widget, label_text = row
+                    enabled = prop.enabled
+                    long_description = prop.long_description
+                    field_name = prop.name
+                widget.setEnabled(enabled)
+                if long_description:
+                    widget.setToolTip(long_description)
                 if not label_text:
                     form.addRow(widget)
                     label = None
@@ -123,7 +149,7 @@ class PropertiesDialog(QDialog):
                     label = QLabel(label_text)
                     label.setEnabled(prop.enabled)
                     form.addRow(label, widget)
-                self._fields[prop.name] = _Field(prop, widget, label)
+                self._fields[field_name] = _Field(prop, widget, label)
             if not self._fields:
                 hint = QLabel("У этого источника нет настраиваемых параметров.")
                 hint.setObjectName("Hint")
@@ -133,6 +159,109 @@ class PropertiesDialog(QDialog):
             self._scroll.verticalScrollBar().setValue(keep)
         finally:
             self._building = False
+
+    def _make_native_row(
+        self, prop: dict[str, Any], data: dict[str, Any]
+    ) -> tuple[QWidget, str | None] | None:
+        """Build the first backend-neutral property types from the C Engine schema."""
+        name = str(prop.get("name", ""))
+        description = str(prop.get("description", name))
+        kind = int(prop.get("type", 0))
+        value = data.get(name)
+
+        # Values follow enum obs_property_type from libobs.
+        if kind == 1:  # OBS_PROPERTY_BOOL
+            box = QCheckBox(description)
+            box.setChecked(bool(value))
+            box.toggled.connect(lambda checked, n=name: self._set(n, bool(checked)))
+            return box, None
+
+        if kind == 2:  # OBS_PROPERTY_INT
+            lo = max(INT_MIN, int(prop.get("min", INT_MIN)))
+            hi = min(INT_MAX, int(prop.get("max", INT_MAX)))
+            current = max(lo, min(hi, int(value or 0)))
+            spin = QSpinBox()
+            spin.setRange(lo, hi)
+            spin.setSingleStep(max(1, int(prop.get("step", 1))))
+            spin.setValue(current)
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda v, n=name: self._set(n, int(v)))
+            return spin, description
+
+        if kind == 3:  # OBS_PROPERTY_FLOAT
+            spin = QDoubleSpinBox()
+            spin.setDecimals(3)
+            spin.setRange(float(prop.get("min", -1e9)), float(prop.get("max", 1e9)))
+            step = float(prop.get("step", 0.1))
+            spin.setSingleStep(step if step > 0 else 0.1)
+            spin.setValue(float(value or 0.0))
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda v, n=name: self._set(n, float(v)))
+            return spin, description
+
+        if kind == 4:  # OBS_PROPERTY_TEXT
+            text_type = int(prop.get("text_type", 0))
+            if text_type == 3:  # OBS_TEXT_INFO
+                label = QLabel(description)
+                label.setWordWrap(True)
+                label.setObjectName("Muted")
+                return label, None
+            if text_type == 2:  # OBS_TEXT_MULTILINE
+                edit = QPlainTextEdit()
+                edit.setPlainText(str(value or ""))
+                edit.setMinimumHeight(90)
+                edit.textChanged.connect(
+                    lambda n=name, e=edit: self._set(n, e.toPlainText())
+                )
+                return edit, description
+            line = QLineEdit(str(value or ""))
+            if text_type == 1:  # OBS_TEXT_PASSWORD
+                line.setEchoMode(QLineEdit.EchoMode.Password)
+            line.textChanged.connect(lambda v, n=name: self._set(n, v))
+            return line, description
+
+        if kind == 6:  # OBS_PROPERTY_LIST
+            combo = QComboBox()
+            combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            combo.setMinimumContentsLength(14)
+            fmt = int(prop.get("list_format", 0))
+            current = value
+            if fmt == 1:
+                current = int(value or 0)
+            elif fmt == 2:
+                current = float(value or 0.0)
+            elif fmt == 4:
+                current = bool(value)
+            else:
+                current = str(value or "")
+            selected = -1
+            for item in prop.get("items", []):
+                item_value = item.get("value")
+                label = item.get("name") or str(item_value)
+                combo.addItem(label, item_value)
+                index = combo.count() - 1
+                if item.get("disabled", False):
+                    combo.model().item(index).setEnabled(False)
+                if item_value == current:
+                    selected = index
+            if selected < 0 and current not in ("", None):
+                combo.addItem(str(current), current)
+                selected = combo.count() - 1
+            combo.setCurrentIndex(selected)
+            combo.currentIndexChanged.connect(
+                lambda i, n=name, c=combo: self._set(n, c.itemData(i))
+                if i >= 0 else None
+            )
+            return combo, description
+
+        info = QLabel(
+            f"{description}: этот тип свойства пока не поддерживается нативным редактором."
+        )
+        info.setWordWrap(True)
+        info.setObjectName("Muted")
+        return info, None
 
     def _make_row(self, prop: Property, data: OBSData) -> tuple[QWidget, str | None] | None:
         kind = prop.type
@@ -424,13 +553,16 @@ class PropertiesDialog(QDialog):
         if not self._pending:
             return
         pending, self._pending = self._pending, {}
-        payload = OBSData()
-        for key, value in pending.items():
-            if isinstance(value, OBSData):
-                payload.apply(value)
-            else:
-                payload[key] = value
-        self._source.update(payload)
+        if self._native:
+            self._source.update(pending)
+        else:
+            payload = OBSData()
+            for key, value in pending.items():
+                if isinstance(value, OBSData):
+                    payload.apply(value)
+                else:
+                    payload[key] = value
+            self._source.update(payload)
         self._notify()
         self._refresh_structure()
 
@@ -442,7 +574,10 @@ class PropertiesDialog(QDialog):
     def _refresh_structure(self) -> None:
         """Если изменения включили/скрыли зависимые поля — перестроить форму."""
         try:
-            props = Properties.from_source(self._source)
+            props = (
+                self._source.property_schema()
+                if self._native else Properties.from_source(self._source)
+            )
         except Exception:
             return
         if self._make_signature(props) != self._signature:
@@ -468,7 +603,10 @@ class PropertiesDialog(QDialog):
         self._timer.stop()
         self._pending.clear()
         try:
-            restore_settings(self._source, self._snapshot)
+            if self._native:
+                self._source.update(json.loads(self._snapshot))
+            else:
+                restore_settings(self._source, self._snapshot)
             self._notify()
         except Exception:
             log.debug("Не удалось откатить настройки", exc_info=True)
