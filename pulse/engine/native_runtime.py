@@ -34,6 +34,11 @@ class NativeObsRuntime(PreviewRuntimeBase):
     def start(self) -> None:
         if self._started:
             return
+        if self.native is not None:
+            raise RuntimeError(
+                "Предыдущий экземпляр C Engine ещё не завершил shutdown; "
+                "повторный запуск небезопасен."
+            )
 
         native = NativeEngine()
         wayland = False
@@ -78,7 +83,12 @@ class NativeObsRuntime(PreviewRuntimeBase):
             self._remove_preview_callback()
             try:
                 native.shutdown()
-            finally:
+            except Exception:
+                # Keep native and bridge references alive if libobs could not
+                # detach its callback. A later shutdown attempt can retry.
+                log.exception("Не удалось завершить C Engine после ошибки запуска")
+                raise
+            else:
                 self._callback = None
                 self._bridge = None
                 self.native = None
@@ -195,10 +205,10 @@ class NativeObsRuntime(PreviewRuntimeBase):
         self._started = False
         self._remove_preview_callback()
         if self.native is not None:
-            try:
-                self.native.shutdown()
-            finally:
-                # C Engine shutdown removes any remaining raw-video callback.
-                self._callback = None
-                self._bridge = None
-                self.native = None
+            native = self.native
+            # Do not release the bridge or native owner unless C confirms that
+            # libobs has stopped dispatching callbacks.
+            native.shutdown()
+            self._callback = None
+            self._bridge = None
+            self.native = None
