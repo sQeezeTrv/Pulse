@@ -273,6 +273,8 @@ class FiltersDialog(QDialog):
         return self._filters[row] if 0 <= row < len(self._filters) else None
 
     def _add(self, type_id: str, display: str) -> None:
+        from pylibobs import Filter
+
         taken = {flt.name for flt in self._filters}
         name = unique_name(display, taken)
         try:
