@@ -1,6 +1,7 @@
 #include "pulse_engine.h"
 
 #include <obs.h>
+#include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
 #include <obs-nix-platform.h>
 #endif
@@ -17,6 +18,7 @@ struct pulse_engine {
     pulse_engine_state_t state;
     bool owns_obs_context;
     bool media_configured;
+    bool modules_loaded;
 };
 
 /*
@@ -39,6 +41,42 @@ static char *copy_string(const char *value)
         memcpy(copy, value, length);
 
     return copy;
+}
+
+static char *copy_module_binary_path(const char *value)
+{
+    char *copy = copy_string(value);
+
+#if defined(_WIN32)
+    if (copy != NULL) {
+        char *cursor;
+        for (cursor = copy; *cursor != '\0'; ++cursor) {
+            if (*cursor == '\\')
+                *cursor = '/';
+        }
+    }
+#endif
+
+    return copy;
+}
+
+static bool is_qt_frontend_module(const char *name)
+{
+    static const char *const skipped[] = {
+        "frontend-tools",
+        "decklink-output-ui",
+        "decklink-captions",
+        "aja-output-ui",
+        "obs-websocket"
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(skipped) / sizeof(skipped[0]); ++i) {
+        if (strcmp(name, skipped[i]) == 0)
+            return true;
+    }
+
+    return false;
 }
 
 pulse_engine_result_t pulse_engine_create(
@@ -92,6 +130,8 @@ pulse_engine_result_t pulse_engine_start(pulse_engine_t *engine)
         return PULSE_ENGINE_ERROR_STARTUP_FAILED;
 
     engine->owns_obs_context = true;
+    engine->media_configured = false;
+    engine->modules_loaded = false;
     engine->state = PULSE_ENGINE_STATE_STARTED;
     return PULSE_ENGINE_OK;
 }
@@ -198,6 +238,128 @@ pulse_engine_result_t pulse_engine_configure_media(
     return PULSE_ENGINE_OK;
 }
 
+static bool valid_module_list(
+    const pulse_engine_module_t *modules,
+    uint32_t module_count)
+{
+    uint32_t i;
+
+    if (module_count != 0 && modules == NULL)
+        return false;
+
+    for (i = 0; i < module_count; ++i) {
+        const pulse_engine_module_t *module = &modules[i];
+
+        if (module->struct_size < sizeof(*module) ||
+            module->name == NULL || module->name[0] == '\0' ||
+            module->binary_path == NULL || module->binary_path[0] == '\0')
+            return false;
+    }
+
+    return true;
+}
+
+pulse_engine_result_t pulse_engine_load_modules(
+    pulse_engine_t *engine,
+    const pulse_engine_module_t *modules,
+    uint32_t module_count,
+    pulse_engine_module_summary_t *summary)
+{
+    pulse_engine_module_summary_t counts = {0};
+    uint32_t i;
+
+    if (engine == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->owns_obs_context)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+
+    if (!engine->media_configured)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    if (engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    if (!valid_module_list(modules, module_count))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    if (summary != NULL && summary->struct_size < sizeof(*summary))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    counts.struct_size = (uint32_t)sizeof(counts);
+    counts.discovered = module_count;
+
+    for (i = 0; i < module_count; ++i) {
+        const pulse_engine_module_t *module_info = &modules[i];
+        obs_module_t *module = NULL;
+        char *binary_path;
+        int open_result;
+
+        if (is_qt_frontend_module(module_info->name)) {
+            ++counts.skipped;
+            continue;
+        }
+
+        if (obs_get_module(module_info->name) != NULL) {
+            ++counts.already_loaded;
+            continue;
+        }
+
+        binary_path = copy_module_binary_path(module_info->binary_path);
+        if (binary_path == NULL) {
+            ++counts.failed;
+            blog(LOG_WARNING,
+                 "[Pulse] Out of memory while preparing OBS module '%s'",
+                 module_info->name);
+            continue;
+        }
+
+        open_result = obs_open_module(
+            &module,
+            binary_path,
+            module_info->data_path
+        );
+        free(binary_path);
+
+        if (open_result != 0 || module == NULL) {
+            ++counts.failed;
+            blog(LOG_WARNING,
+                 "[Pulse] Could not open OBS module '%s' (error %d): %s",
+                 module_info->name,
+                 open_result,
+                 module_info->binary_path);
+            continue;
+        }
+
+        if (!obs_init_module(module)) {
+            ++counts.failed;
+            blog(LOG_WARNING,
+                 "[Pulse] OBS module '%s' returned false from obs_module_load()",
+                 module_info->name);
+            continue;
+        }
+
+        ++counts.loaded;
+    }
+
+    /*
+     * This notification is required even if individual optional plugins
+     * failed: modules that loaded successfully may depend on this boundary.
+     */
+    obs_post_load_modules();
+    engine->modules_loaded = true;
+
+    if (summary != NULL) {
+        const uint32_t caller_size = summary->struct_size;
+        *summary = counts;
+        summary->struct_size = caller_size;
+    }
+
+    return counts.failed == 0
+        ? PULSE_ENGINE_OK
+        : PULSE_ENGINE_ERROR_MODULE_LOAD_FAILED;
+}
+
 pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
 {
     if (engine == NULL)
@@ -207,6 +369,7 @@ pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
         free(engine->graphics_module);
         engine->graphics_module = NULL;
         engine->media_configured = false;
+        engine->modules_loaded = false;
         return PULSE_ENGINE_OK;
     }
 
@@ -215,6 +378,7 @@ pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
 
     engine->owns_obs_context = false;
     engine->media_configured = false;
+    engine->modules_loaded = false;
     free(engine->graphics_module);
     engine->graphics_module = NULL;
     engine->state = PULSE_ENGINE_STATE_STOPPED;
@@ -294,6 +458,8 @@ const char *pulse_engine_result_string(pulse_engine_result_t result)
         return "libobs audio initialization failed";
     case PULSE_ENGINE_ERROR_INVALID_STATE:
         return "operation is invalid in the current engine state";
+    case PULSE_ENGINE_ERROR_MODULE_LOAD_FAILED:
+        return "one or more OBS modules failed to load";
     default:
         return "unknown error";
     }
