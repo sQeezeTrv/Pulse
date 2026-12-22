@@ -97,6 +97,9 @@ def test_preview_frame_divisor_limits_native_callback_rate(output_fps, preview_f
 def test_apply_preview_fps_reinstalls_callback_without_resetting_video(monkeypatch):
     runtime = make_runtime()
     runtime._started = True
+    runtime.config = type("Config", (), {
+        "general": type("General", (), {"preview_fps": 30})()
+    })()
     removed = []
     installed = []
     monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: removed.append(True) or True)
