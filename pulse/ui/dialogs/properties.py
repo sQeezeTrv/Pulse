@@ -18,14 +18,13 @@ def _load_legacy_bindings() -> None:
     """Load pylibobs only when the legacy backend is actually used."""
     global ComboFormat, OBSData, OBSDataArray, Properties
     global Property, PropertyType, Source, ffi, get_lib
+    global restore_settings, settings_snapshot
 
     from pylibobs import (
         ComboFormat, OBSData, OBSDataArray, Properties, Property, PropertyType, Source,
     )
     from pylibobs._ffi import ffi, get_lib
-
-
-from pulse.engine.util import restore_settings, settings_snapshot
+    from pulse.engine.util import restore_settings, settings_snapshot
 
 log = logging.getLogger(__name__)
 
