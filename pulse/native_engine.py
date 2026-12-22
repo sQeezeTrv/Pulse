@@ -140,6 +140,25 @@ class NativeSource:
             self._require(), payload
         ))
 
+    def rename(self, name: str) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_name(
+            self._require(), name.encode("utf-8")
+        ))
+
+    def save_json(self) -> str:
+        capacity = 4096
+        while capacity <= 16 * 1024 * 1024:
+            buffer = ctypes.create_string_buffer(capacity)
+            result = self._engine._lib.pulse_engine_source_save_json(
+                self._require(), buffer, capacity
+            )
+            if result == 0:
+                return buffer.value.decode("utf-8")
+            if result != 6:
+                self._engine._check(result)
+            capacity *= 2
+        raise RuntimeError("Настройки источника превышают допустимый размер 16 MiB.")
+
     def release(self) -> None:
         if self._pointer:
             self._engine._lib.pulse_engine_source_release(self._pointer)
@@ -160,6 +179,30 @@ class NativeScene:
         if not self._pointer or not self._engine.started:
             raise RuntimeError("Сцена больше не действительна.")
         return self._pointer
+
+    def rename(self, name: str) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_scene_set_name(
+            self._require(), name.encode("utf-8")
+        ))
+
+    def duplicate(self, new_name: str, *, copy_sources: bool = True) -> "NativeScene":
+        pointer = ctypes.c_void_p()
+        self._engine._check(self._engine._lib.pulse_engine_scene_duplicate(
+            self._require(), new_name.encode("utf-8"), int(copy_sources),
+            ctypes.byref(pointer),
+        ))
+        scene = NativeScene(self._engine, pointer)
+        self._engine.scenes.append(scene)
+        return scene
+
+    def add_scene(self, nested_scene: "NativeScene") -> int:
+        if nested_scene._engine is not self._engine:
+            raise ValueError("Нельзя вложить сцену из другого экземпляра движка.")
+        item_id = ctypes.c_int64()
+        self._engine._check(self._engine._lib.pulse_engine_scene_add_scene(
+            self._require(), nested_scene._require(), ctypes.byref(item_id)
+        ))
+        return item_id.value
 
     @property
     def name(self) -> str:
@@ -353,6 +396,27 @@ class NativeEngine:
         ]
         lib.pulse_engine_source_create.restype = ctypes.c_int
         lib.pulse_engine_source_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_set_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.pulse_engine_scene_set_name.restype = ctypes.c_int
+        lib.pulse_engine_scene_duplicate.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.pulse_engine_scene_duplicate.restype = ctypes.c_int
+        lib.pulse_engine_scene_add_scene.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)
+        ]
+        lib.pulse_engine_scene_add_scene.restype = ctypes.c_int
+        lib.pulse_engine_source_load_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_source_load_json.restype = ctypes.c_int
+        lib.pulse_engine_source_save_json.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
+        ]
+        lib.pulse_engine_source_save_json.restype = ctypes.c_int
+        lib.pulse_engine_source_set_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.pulse_engine_source_set_name.restype = ctypes.c_int
         lib.pulse_engine_source_update_json.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         lib.pulse_engine_source_update_json.restype = ctypes.c_int
         lib.pulse_engine_source_get_info.argtypes = [
@@ -544,6 +608,17 @@ class NativeEngine:
         scene = NativeScene(self, pointer)
         self.scenes.append(scene)
         return scene
+
+    def load_source_json(self, source_json: str) -> NativeSource:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        pointer = ctypes.c_void_p()
+        self._check(self._lib.pulse_engine_source_load_json(
+            self._handle, source_json.encode("utf-8"), ctypes.byref(pointer)
+        ))
+        source = NativeSource(self, pointer)
+        self.sources.append(source)
+        return source
 
     def create_source(
         self, type_id: str, name: str, settings: dict[str, Any] | None = None
