@@ -103,8 +103,10 @@ def test_apply_preview_fps_reinstalls_callback_without_resetting_video(monkeypat
     removed = []
     installed = []
     monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: removed.append(True) or True)
-    monkeypatch.setattr(runtime, "_install_preview_callback",
-                        lambda preview_fps=None: installed.append(preview_fps))
+    monkeypatch.setattr(
+        runtime, "_install_preview_callback",
+        lambda preview_fps=None: installed.append(preview_fps),
+    )
 
     runtime.apply_preview_fps(15)
 
