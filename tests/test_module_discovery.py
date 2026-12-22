@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from pulse.module_discovery import discover_obs_modules
 
 
