@@ -428,7 +428,7 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item(
     char *source_name, size_t source_name_capacity,
     char *source_type, size_t source_type_capacity,
     char *source_uuid, size_t source_uuid_capacity,
-    int *out_visible, int *out_locked);
+    int *out_order_position, int *out_visible, int *out_locked);
 
 PULSE_ENGINE_API const char *pulse_engine_result_string(pulse_engine_result_t result);
 
