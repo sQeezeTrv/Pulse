@@ -211,8 +211,28 @@ class ObsRuntime:
         height = max(2, round(width * out_h / out_w))
         return width, height
 
-    def _install_preview_callback(self) -> None:
+    def apply_preview_fps(self, preview_fps: int) -> None:
+        """Переподключить только предпросмотр с новой частотой, не трогая основной видеовыход."""
+        if not self._started:
+            return
+        if not self._remove_preview_callback():
+            raise RuntimeError("Не удалось отключить старый callback предпросмотра.")
+        try:
+            self._install_preview_callback(preview_fps=preview_fps)
+        except Exception:
+            # Restore the previous configured rate if the new callback cannot
+            # be installed. The caller has not committed the new config yet.
+            try:
+                self._install_preview_callback()
+            except Exception:
+                log.exception("Не удалось восстановить предыдущий callback предпросмотра")
+            raise
+
+    def _install_preview_callback(self, preview_fps: int | None = None) -> None:
         width, height = self._preview_size()
+        preview_fps = max(1, int(
+            self.config.general.preview_fps if preview_fps is None else preview_fps
+        ))
         with self._lock:
             self._frame = None
             self._preview_frames_total = 0
@@ -259,11 +279,11 @@ class ObsRuntime:
         callback = _RawVideoCallback(on_raw_frame)
         self._callback = (lib, callback, conversion)
         try:
-            divisor = _preview_frame_divisor(self.config.video.fps, self.config.general.preview_fps)
+            divisor = _preview_frame_divisor(self.config.video.fps, preview_fps)
             add_callback(ctypes.byref(conversion), divisor, callback, None)
             log.info(
                 "Предпросмотр libobs: %sx%s, целевая частота %s FPS, делитель %s",
-                width, height, self.config.general.preview_fps, divisor,
+                width, height, preview_fps, divisor,
             )
         except Exception:
             self._callback = None
