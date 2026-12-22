@@ -63,7 +63,11 @@ def _module_layouts(lib_dir: Path, system: str) -> list[tuple[str, Path, str]]:
 
     if system == "Darwin":
         contents_dir = next(
-            (parent.parent for parent in (lib_dir, *lib_dir.parents) if parent.name == "Frameworks"),
+            (
+                parent.parent
+                for parent in (lib_dir, *lib_dir.parents)
+                if parent.name == "Frameworks"
+            ),
             None,
         )
         plugin_dirs = [contents_dir / "PlugIns"] if contents_dir is not None else []
@@ -91,6 +95,8 @@ def _scan_layout(
     found: list[tuple[str, str, str]] = []
     if kind == "flat":
         for binary in sorted(base.glob(f"*{suffix}")):
+            if not binary.is_file():
+                continue
             name = binary.name[:-len(suffix)]
             # OBS directories may also contain helper/dependency libraries.
             if name.startswith("lib") or name in QT_FRONTEND_MODULES:
