@@ -11,7 +11,7 @@ from PySide6.QtCore import QObject, Signal
 from pylibobs import Alignment, BoundsType
 
 from pulse.engine import geometry
-from pulse.engine.util import unique_name
+from pulse.engine.util import name_taken, unique_name
 from pulse.native_engine import NativeEngine, NativeScene, NativeSource
 
 log = logging.getLogger(__name__)
@@ -345,7 +345,7 @@ class NativeSceneCollection(QObject):
         new = new.strip()
         if not new or new == old or old not in self._scenes:
             return False
-        if new in self._scenes:
+        if new in self._scenes or name_taken(new):
             self.error.emit(f"Имя «{new}» уже занято.")
             return False
         self._scenes[old].rename(new)
@@ -381,11 +381,12 @@ class NativeSceneCollection(QObject):
             replacement = next(key for key in self._scenes if key != name)
             self.switch_scene(replacement, cut=True)
         scene = self._scenes.pop(name)
+        scene_uuid = scene.uuid
         scene.remove()
-        self._scene_sources = {
-            uuid: source for uuid, source in self._scene_sources.items()
-            if source.id != "scene" or source.name != name
-        }
+        scene_source = self._scene_sources.pop(scene_uuid, None)
+        if scene_source is not None:
+            scene_source.release()
+        self.items_changed.emit()
         self._collect_unused_sources()
         self.scenes_changed.emit()
         self.changed.emit()
@@ -432,6 +433,7 @@ class NativeSceneCollection(QObject):
 
     def set_transition(self, type_id: str, duration_ms: int, emit: bool = True) -> None:
         old = self._transition
+        new = None
         try:
             new = self.engine.create_source(type_id, TRANSITION_NAME)
             new.transition_set_size(*self.canvas_size)
@@ -440,6 +442,11 @@ class NativeSceneCollection(QObject):
                 new.transition_set_source(scene)
             new.transition_set_program()
         except Exception as exc:
+            if new is not None:
+                try:
+                    new.remove()
+                except Exception:
+                    log.debug("Не удалось освободить переход после ошибки", exc_info=True)
             self.error.emit(f"Не удалось создать переход: {exc}")
             return
         self._transition = new
@@ -467,11 +474,20 @@ class NativeSceneCollection(QObject):
             self.error.emit("Нет активной сцены.")
             return None
         name = unique_name(name, set(self._scenes))
+        source = None
         try:
             source = self.engine.create_source(type_id, name, settings or {})
             self._register(source)
-            return self._attach(scene, source)
+            ref = self._attach(scene, source)
+            if ref is None:
+                self._collect_unused_sources()
+            return ref
         except Exception as exc:
+            if source is not None:
+                try:
+                    source.remove()
+                except Exception:
+                    log.debug("Не удалось освободить новый источник", exc_info=True)
             self.error.emit(f"Не удалось создать источник: {exc}")
             return None
 
@@ -533,6 +549,9 @@ class NativeSceneCollection(QObject):
         new_name = new_name.strip()
         source = ref.source
         if not new_name or new_name == source.name:
+            return False
+        if name_taken(new_name):
+            self.error.emit(f"Имя «{new_name}» уже занято.")
             return False
         if ref.is_scene:
             scene_name = source.name
