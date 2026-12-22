@@ -1370,18 +1370,17 @@ class NativeEngine:
 
     def shutdown(self) -> None:
         handle = self._handle
+        was_started = self._started
         self._handle = ctypes.c_void_p()
         self._started = False
-        try:
-            if handle and self._lib.pulse_engine_shutdown(handle):
-                # Always destroy the host handle even if shutdown reports an error.
-                self._lib.pulse_engine_destroy(handle)
-                self._invalidate_handles()
-                raise RuntimeError("C Engine сообщил об ошибке при завершении libobs.")
-        finally:
-            if handle:
-                self._lib.pulse_engine_destroy(handle)
-            self._invalidate_handles()
+        result = 0
+        if handle:
+            if was_started:
+                result = self._lib.pulse_engine_shutdown(handle)
+            self._lib.pulse_engine_destroy(handle)
+        self._invalidate_handles()
+        if result != 0:
+            self._check(result)
 
     def __enter__(self) -> "NativeEngine":
         return self
