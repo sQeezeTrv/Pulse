@@ -25,7 +25,7 @@ from pylibobs._lib import find_libobs  # noqa: E402
 
 from pulse.engine.runtime_base import (
     Frame, RuntimeStats, PreviewBridge, PreviewRuntimeBase,
-    PREVIEW_MAX_WIDTH, _preview_frame_divisor,
+    _preview_frame_divisor,
 )
 
 log = logging.getLogger(__name__)
@@ -281,3 +281,17 @@ def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 4.0) -> i
         return dispatched
     except (OSError, AttributeError):
         return 0
+
+
+# Backwards-compatible GLib pump export for existing runtime consumers/tests.
+from pulse.engine import runtime_base as _runtime_base
+
+_glib = None
+
+
+def pump_glib_events(max_iterations: int = 32, time_budget_ms: float = 4.0) -> int:
+    global _glib
+    _runtime_base._glib = _glib
+    result = _runtime_base.pump_glib_events(max_iterations, time_budget_ms)
+    _glib = _runtime_base._glib
+    return result
