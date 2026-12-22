@@ -764,34 +764,50 @@ class NativeSceneCollection(QObject):
         }
 
     def restore(self, data: dict) -> list[NativeSource]:
+        previous_transition = (self._transition_id, self._transition_ms)
         self.clear()
         scenes, sources = self.engine.load_sources(data.get("sources", []))
-        self._scenes = {scene.name: scene for scene in scenes}
-        order = [name for name in data.get("scene_order", []) if name in self._scenes]
-        order += [name for name in self._scenes if name not in order]
-        self._scenes = {name: self._scenes[name] for name in order}
+        try:
+            self._scenes = {scene.name: scene for scene in scenes}
+            order = [name for name in data.get("scene_order", []) if name in self._scenes]
+            order += [name for name in self._scenes if name not in order]
+            self._scenes = {name: self._scenes[name] for name in order}
 
-        used = self._used_uuids()
-        leftovers = []
-        for source in sources:
-            if source.uuid in used:
-                self._register(source)
-            else:
-                leftovers.append(source)
+            used = self._used_uuids()
+            leftovers = []
+            for source in sources:
+                if source.uuid in used:
+                    self._register(source)
+                else:
+                    leftovers.append(source)
 
-        self._sync_sources()
-        transition = data.get("transition") or {}
-        self._transition_id = str(transition.get("id", self._transition_id))
-        self._transition_ms = int(transition.get("duration", self._transition_ms))
-        if not self._scenes:
-            self.create_scene(DEFAULT_SCENE_NAME)
-        wanted = data.get("current_scene")
-        target = wanted if wanted in self._scenes else next(iter(self._scenes))
-        self._current = None
-        self.scenes_changed.emit()
-        self.switch_scene(target, cut=True)
-        self.transition_changed.emit()
-        return leftovers
+            self._sync_sources()
+            transition = data.get("transition") or {}
+            self._transition_id = str(transition.get("id", self._transition_id))
+            self._transition_ms = int(transition.get("duration", self._transition_ms))
+            if not self._scenes:
+                self.create_scene(DEFAULT_SCENE_NAME)
+            wanted = data.get("current_scene")
+            target = wanted if wanted in self._scenes else next(iter(self._scenes))
+            self._current = None
+            self.scenes_changed.emit()
+            self.switch_scene(target, cut=True)
+            self.transition_changed.emit()
+            return leftovers
+        except Exception:
+            # The C load has succeeded, but building the Python scene model or
+            # selecting its program scene failed. Remove the complete newly
+            # loaded graph so callers never observe a half-restored collection.
+            self._scenes.clear()
+            self._sources.clear()
+            self._scene_sources.clear()
+            self._current = None
+            self._selected = None
+            self._transition = None
+            self._pending_fit.clear()
+            self._transition_id, self._transition_ms = previous_transition
+            self.engine.clear_sources()
+            raise
 
     def clear(self) -> None:
         self._pending_fit.clear()
