@@ -215,17 +215,27 @@ class AudioManager(QObject):
         try:
             peak = PeakMeterType.TRUE_PEAK if self._config.peak_type == "true" else PeakMeterType.SAMPLE_PEAK
             meter = VolumeMeter.create(peak)
+            entry.meter = meter
             meter.attach(held)
 
             def on_levels(magnitude, peak_levels, _input_peak, _entry=entry):
                 _entry.levels = ([_db(v) for v in magnitude[:2]], [_db(v) for v in peak_levels[:2]])
 
             meter.add_callback(on_levels)
-            entry.meter = meter
             fader = Fader.create(FaderType.IEC)
-            fader.attach(held)
             entry.fader = fader
+            fader.attach(held)
         except Exception:
+            # A wrapper created just before a failed attach/callback must not
+            # be lost: release() also detaches and unregisters its callbacks.
+            for tool in (entry.fader, entry.meter):
+                if tool is not None:
+                    try:
+                        tool.release()
+                    except Exception:
+                        log.debug("Не удалось освободить аудиоизмеритель", exc_info=True)
+            entry.fader = None
+            entry.meter = None
             log.debug("Не удалось создать измеритель для %s", held.name, exc_info=True)
         self._entries[entry.uuid] = entry
 
