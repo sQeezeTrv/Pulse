@@ -171,3 +171,45 @@ ctest --test-dir build/cengine --output-on-failure
 Все вызовы lifecycle API в этом прототипе должны быть сериализованы вызывающим приложением. Потокобезопасная очередь событий и внутренняя синхронизация ещё не реализованы.
 
 **Проверка сборки в CI/на машине пользователя пока не подтверждена.** Файлы созданы в репозитории, но без результата реальной сборки нельзя утверждать, что конкретная версия установленного libobs и её pkg-config metadata подходят без дополнительных корректировок.
+
+
+## Native media initialization (ABI v2)
+
+The first vertical runtime slice now exposes `pulse_engine_configure_media()`. It mirrors the media setup performed by the current `ObsRuntime`:
+
+1. The host starts the engine with `pulse_engine_start()`.
+2. The host supplies the graphics module, base/output dimensions, FPS, sample rate, channel layout, scaling mode, and optional Linux windowing platform.
+3. The engine selects the requested Linux platform before video initialization.
+4. The engine calls `obs_reset_video()` with NV12 output and GPU conversion enabled.
+5. The engine calls `obs_reset_audio()`.
+6. If either media initialization step fails, the engine shuts down the partially initialized libobs context and returns a specific error.
+
+The engine copies and retains the graphics module name until libobs shutdown. This is intentional: the current `pylibobs.OBSContext` also retains the backing string because `obs_video_info.graphics_module` may outlive the call to `obs_reset_video()`.
+
+The media config is a versioned C struct. Callers must set `struct_size = sizeof(pulse_engine_media_config_t)`. The current implementation accepts NV12 only and requires even base/output dimensions. Set `nix_platform` to `PULSE_ENGINE_NIX_PLATFORM_UNCHANGED` when the host should not override libobs platform selection; on Linux use `PULSE_ENGINE_NIX_PLATFORM_WAYLAND` for a Wayland session.
+
+Example configuration:
+
+```c
+pulse_engine_media_config_t media = {
+    .struct_size = sizeof(pulse_engine_media_config_t),
+    .graphics_module = "libobs-opengl",
+    .base_width = 1920,
+    .base_height = 1080,
+    .output_width = 1920,
+    .output_height = 1080,
+    .fps_num = 30,
+    .fps_den = 1,
+    .sample_rate = 48000,
+    .scale_type = PULSE_ENGINE_SCALE_BICUBIC,
+    .speakers = PULSE_ENGINE_SPEAKERS_STEREO,
+    .nix_platform = PULSE_ENGINE_NIX_PLATFORM_WAYLAND,
+};
+
+pulse_engine_start(engine);
+pulse_engine_configure_media(engine, &media);
+```
+
+This slice does **not** load OBS modules yet. Consequently it does not provide source types, PipeWire capture, encoders, outputs, or a usable Pulse session. Module discovery/loading is the next runtime task and must account for the OBS 33 change where `obs_load_all_modules()` is deprecated and no longer performs the same automatic scan used by older versions.
+
+The smoke test validates lifecycle and media-config rejection paths only. It intentionally does not initialize graphics, because that requires a real graphics session and an installed matching graphics module. A successful compile or smoke test is not yet evidence that video/audio initialization works on the target desktop.
