@@ -561,7 +561,7 @@ class NativeEngine:
         self.outputs: list[NativeOutput] = []
         self.encoders: list[NativeEncoder] = []
         self.services: list[NativeService] = []
-        self.module_summary: dict[str, int] = {}
+        self.module_summary: dict[str, int] = {}\n        self._media_options: dict[str, Any] = {}
 
     def _configure_abi(self) -> None:
         lib = self._lib
@@ -577,6 +577,24 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.POINTER(_MediaConfig)
         ]
         lib.pulse_engine_configure_media.restype = ctypes.c_int
+        lib.pulse_engine_reset_video.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_MediaConfig)
+        ]
+        lib.pulse_engine_reset_video.restype = ctypes.c_int
+        lib.pulse_engine_reset_audio.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int
+        ]
+        lib.pulse_engine_reset_audio.restype = ctypes.c_int
+        lib.pulse_engine_get_runtime_stats.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
+            ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        lib.pulse_engine_get_runtime_stats.restype = ctypes.c_int
+        lib.pulse_engine_get_obs_version.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
+        ]
+        lib.pulse_engine_get_obs_version.restype = ctypes.c_int
         lib.pulse_engine_load_modules.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(_Module), ctypes.c_uint32,
             ctypes.POINTER(_ModuleSummary),
@@ -859,6 +877,16 @@ class NativeEngine:
         if self._started:
             return self.module_summary
 
+        self._media_options = {
+            "base_size": base_size,
+            "output_size": output_size,
+            "fps": int(fps),
+            "sample_rate": int(sample_rate),
+            "stereo": bool(stereo),
+            "scale_type": scale_type,
+            "graphics_module": graphics_module,
+            "wayland": bool(wayland),
+        }
         config_path = str(paths.libobs_config_dir()).encode()
         self._check(self._lib.pulse_engine_create(
             b"ru-RU", config_path, ctypes.byref(self._handle)
@@ -1039,6 +1067,61 @@ class NativeEngine:
         scene = NativeScene(self, pointer)
         self.scenes.append(scene)
         return scene
+
+    @property
+    def version(self) -> str:
+        if not self._started:
+            return ""
+        buffer = ctypes.create_string_buffer(128)
+        self._check(self._lib.pulse_engine_get_obs_version(
+            self._handle, buffer, len(buffer)
+        ))
+        return buffer.value.decode("utf-8", errors="replace")
+
+    def runtime_stats(self) -> dict[str, float | int]:
+        fps = ctypes.c_double()
+        frame_time = ctypes.c_uint64()
+        lagged = ctypes.c_uint32()
+        total = ctypes.c_uint32()
+        self._check(self._lib.pulse_engine_get_runtime_stats(
+            self._handle, ctypes.byref(fps), ctypes.byref(frame_time),
+            ctypes.byref(lagged), ctypes.byref(total),
+        ))
+        return {
+            "fps": fps.value,
+            "frame_time_ns": frame_time.value,
+            "lagged_frames": lagged.value,
+            "total_frames": total.value,
+        }
+
+    def reset_video(
+        self, *, base_size: tuple[int, int], output_size: tuple[int, int],
+        fps: int, scale_type: str = "bicubic", wayland: bool | None = None,
+    ) -> None:
+        if wayland is None:
+            wayland = bool(self._media_options.get("wayland", False))
+        graphics_module = self._media_options.get("graphics_module", "libobs-opengl")
+        media = _MediaConfig(
+            ctypes.sizeof(_MediaConfig), graphics_module.encode(),
+            base_size[0], base_size[1], output_size[0], output_size[1],
+            int(fps), 1, int(self._media_options.get("sample_rate", 48000)),
+            _SCALE_TYPES.get(scale_type, 2),
+            2 if self._media_options.get("stereo", True) else 1,
+            2 if wayland else -1,
+        )
+        self._check(self._lib.pulse_engine_reset_video(
+            self._handle, ctypes.byref(media)
+        ))
+        self._media_options.update({
+            "base_size": base_size, "output_size": output_size,
+            "fps": int(fps), "scale_type": scale_type, "wayland": wayland,
+        })
+
+    def reset_audio(self, sample_rate: int, stereo: bool) -> None:
+        self._check(self._lib.pulse_engine_reset_audio(
+            self._handle, sample_rate, 2 if stereo else 1
+        ))
+        self._media_options.update({"sample_rate": int(sample_rate), "stereo": bool(stereo)})
 
     def create_output(
         self, type_id: str, name: str, settings: dict[str, Any] | None = None
