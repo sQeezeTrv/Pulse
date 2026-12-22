@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from pulse import APP_NAME, __version__, paths
 from pulse.config import AppConfig
-from pulse.engine.outputs import STATE_ACTIVE, STATE_IDLE, STATE_RECONNECTING, STATE_STARTING
+from pulse.engine.states import STATE_ACTIVE, STATE_IDLE, STATE_RECONNECTING, STATE_STARTING
 from pulse.engine.studio import Studio
 from pulse.engine.runtime_base import pump_glib_events
 from pulse.ui import theme
