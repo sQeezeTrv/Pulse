@@ -315,3 +315,48 @@ def test_native_source_load_rolls_back_partial_python_wrapping_without_dropping_
     assert engine.encoders[0]._pointer.value == 22
     assert engine.services[0]._pointer.value == 23
 
+def test_native_scene_restore_clears_loaded_graph_when_model_rebuild_fails(monkeypatch):
+    pytest.importorskip("PySide6")
+    from pulse.engine.native_scenes import NativeSceneCollection
+
+    class FakeScene:
+        name = "Loaded scene"
+
+        @staticmethod
+        def items():
+            return []
+
+    class FakeSource:
+        uuid = "unused-source"
+
+    class FakeEngine:
+        def __init__(self):
+            self.clear_calls = 0
+
+        @staticmethod
+        def clear_program():
+            pass
+
+        @staticmethod
+        def load_sources(_sources):
+            return [FakeScene()], [FakeSource()]
+
+        def clear_sources(self):
+            self.clear_calls += 1
+
+    engine = FakeEngine()
+    collection = NativeSceneCollection(engine, (1920, 1080))
+    monkeypatch.setattr(
+        collection, "_sync_sources",
+        lambda: (_ for _ in ()).throw(RuntimeError("simulated model failure")),
+    )
+
+    with pytest.raises(RuntimeError, match="simulated model failure"):
+        collection.restore({"sources": [], "scene_order": []})
+
+    assert engine.clear_calls == 1
+    assert collection._scenes == {}
+    assert collection._sources == {}
+    assert collection._scene_sources == {}
+    assert collection.current_scene is None
+
