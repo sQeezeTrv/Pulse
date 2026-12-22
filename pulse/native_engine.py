@@ -1405,6 +1405,9 @@ class NativeEngine:
             return self.module_summary
         except Exception:
             self._started = False
+            # A failed startup may still have initialized libobs. Keep the
+            # handle if shutdown fails so the runtime can retry cleanup.
+            self._check(self._lib.pulse_engine_shutdown(self._handle))
             self._lib.pulse_engine_destroy(self._handle)
             self._handle = ctypes.c_void_p()
             raise
@@ -1824,8 +1827,7 @@ class NativeEngine:
 
         # Keep the handle and callback references intact if C teardown fails.
         # The caller may retry; freeing the callback parameter early is unsafe.
-        if self._started:
-            self._check(self._lib.pulse_engine_shutdown(handle))
+        self._check(self._lib.pulse_engine_shutdown(handle))
         self._lib.pulse_engine_destroy(handle)
 
         self._handle = ctypes.c_void_p()
