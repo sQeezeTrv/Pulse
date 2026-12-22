@@ -1453,6 +1453,42 @@ pulse_engine_result_t pulse_engine_set_audio_channel(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_source_get_balance(
+    const pulse_source_t *source, float *out_balance)
+{
+    if (source == NULL || source->ptr == NULL || out_balance == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_balance = obs_source_get_balance(source->ptr);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_balance(
+    pulse_source_t *source, float balance)
+{
+    if (source == NULL || source->ptr == NULL || balance < 0.0f || balance > 1.0f)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_balance(source->ptr, balance);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_get_sync_offset(
+    const pulse_source_t *source, int64_t *out_offset_ns)
+{
+    if (source == NULL || source->ptr == NULL || out_offset_ns == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_offset_ns = obs_source_get_sync_offset(source->ptr);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_sync_offset(
+    pulse_source_t *source, int64_t offset_ns)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_sync_offset(source->ptr, offset_ns);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_get_audio_state(
     const pulse_source_t *source, int *out_muted, int *out_monitoring,
     uint32_t *out_mixers, float *out_volume)
