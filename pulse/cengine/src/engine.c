@@ -2154,6 +2154,20 @@ void pulse_engine_scene_release(pulse_scene_t *scene)
     free(scene);
 }
 
+pulse_engine_result_t pulse_engine_scene_get_info(
+    const pulse_scene_t *scene, char *name, size_t name_capacity,
+    char *uuid, size_t uuid_capacity)
+{
+    obs_source_t *source;
+    if (scene == NULL || scene->ptr == NULL || name == NULL || uuid == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    source = obs_scene_get_source(scene->ptr);
+    if (!copy_text(obs_source_get_name(source), name, name_capacity) ||
+        !copy_text(obs_source_get_uuid(source), uuid, uuid_capacity))
+        return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_get_name(
     const pulse_scene_t *scene, char *buffer, size_t capacity)
 {
