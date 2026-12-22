@@ -7,8 +7,12 @@ the C ABI progressively replaces their pylibobs object operations.
 from __future__ import annotations
 
 import logging
+import ctypes
+import time
 
-from pulse.engine.runtime import (\n    ObsRuntime, RuntimeStats, PreviewBridge, VideoFormat, _preview_frame_divisor,\n)
+from pulse.engine.runtime import (
+    ObsRuntime, RuntimeStats, PreviewBridge, VideoFormat, _preview_frame_divisor,
+)
 from pulse.native_engine import NativeEngine
 
 log = logging.getLogger(__name__)
