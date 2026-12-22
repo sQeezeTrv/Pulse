@@ -136,6 +136,12 @@ class AudioManager(QObject):
         """Применить изменения из диалога настроек без лишнего перезапуска устройств."""
         previous = self._config
         self._config = config
+        devices_changed = (
+            config.desktop_audio != previous.desktop_audio
+            or config.desktop_device != previous.desktop_device
+            or config.mic_audio != previous.mic_audio
+            or config.mic_device != previous.mic_device
+        )
         for channel, enabled, type_id, name, device, old_device in (
             (CHANNEL_DESKTOP, config.desktop_audio, DESKTOP_TYPE, DESKTOP_NAME,
              config.desktop_device, previous.desktop_device),
@@ -158,7 +164,8 @@ class AudioManager(QObject):
             previous.monitoring_device_name, previous.monitoring_device_id
         ):
             self.apply_monitoring(config)
-        self.refresh()
+        if devices_changed:
+            self.refresh()
         self.changed.emit()
 
     @staticmethod
