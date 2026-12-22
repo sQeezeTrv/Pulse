@@ -140,7 +140,7 @@ class NativeOutputManager(OutputManager):
                         log.exception("Native output force_stop failed for %s", kind)
                     self._finish(job, job.error or "Превышено время ожидания остановки.")
                     continue
-            elif active:
+            elif active or reconnecting:
                 if not job.active_since:
                     job.active_since = now
                 new_state = STATE_RECONNECTING if reconnecting else STATE_ACTIVE
@@ -149,6 +149,9 @@ class NativeOutputManager(OutputManager):
                     self.state_changed.emit(kind, new_state)
             elif job.state in {STATE_ACTIVE, STATE_RECONNECTING}:
                 self._finish(job, job.error or last_error)
+                continue
+            elif last_error:
+                self._finish(job, last_error)
                 continue
             elif now - job.begun_at > START_TIMEOUT_SECONDS:
                 try:
