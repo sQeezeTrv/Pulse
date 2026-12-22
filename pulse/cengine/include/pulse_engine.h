@@ -425,6 +425,10 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_properties_json(
     char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_settings_json(
     const pulse_source_t *source, char *buffer, size_t capacity);
+/* Invoke a source property's button callback. out_clicked is nonzero when
+ * the callback reports that the property layout should be refreshed. */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_click_property_button(
+    pulse_source_t *source, const char *property_name, int *out_clicked);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_defaults_json(
     pulse_engine_t *engine, const char *type_id, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_transition_set_source(
