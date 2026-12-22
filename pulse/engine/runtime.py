@@ -7,6 +7,7 @@ import logging
 import os
 import platform
 import threading
+import time
 from dataclasses import dataclass
 
 from pulse import paths
@@ -54,6 +55,8 @@ class RuntimeStats:
     frame_time_ms: float
     lagged_frames: int
     total_frames: int
+    preview_fps: float
+    preview_age_ms: float
 
 
 class ObsRuntime:
@@ -65,6 +68,11 @@ class ObsRuntime:
         self._lock = threading.Lock()
         self._frame: Frame | None = None
         self._callback = None
+        self._preview_frames_total = 0
+        self._preview_stats_frames = 0
+        self._preview_stats_at = time.monotonic()
+        self._preview_fps = 0.0
+        self._last_frame_received_ns = 0
         self._started = False
         self.failed_modules: list[tuple[str, str]] = []
         self.canvas_size = (config.video.base_width, config.video.base_height)
@@ -180,8 +188,11 @@ class ObsRuntime:
         if not raw or not width or not height or stride < width * 4 or len(raw) < stride * height:
             return
         frame = Frame(raw, stride, int(width), int(height), int(timestamp_ns))
+        received_ns = time.monotonic_ns()
         with self._lock:
             self._frame = frame
+            self._preview_frames_total += 1
+            self._last_frame_received_ns = received_ns
 
     def take_frame(self) -> Frame | None:
         """Вернуть кадр, появившийся после предыдущего вызова (или None)."""
@@ -195,11 +206,25 @@ class ObsRuntime:
 
     def stats(self) -> RuntimeStats:
         lib = get_lib()
+        now = time.monotonic()
+        now_ns = time.monotonic_ns()
+        with self._lock:
+            elapsed = now - self._preview_stats_at
+            if elapsed >= 0.5:
+                received = self._preview_frames_total - self._preview_stats_frames
+                self._preview_fps = received / elapsed
+                self._preview_stats_frames = self._preview_frames_total
+                self._preview_stats_at = now
+            preview_fps = self._preview_fps
+            preview_age_ms = ((now_ns - self._last_frame_received_ns) / 1e6
+                              if self._last_frame_received_ns else 0.0)
         return RuntimeStats(
             fps=float(lib.obs_get_active_fps()),
             frame_time_ms=float(lib.obs_get_average_frame_time_ns()) / 1e6,
             lagged_frames=int(lib.obs_get_lagged_frames()),
             total_frames=int(lib.obs_get_total_frames()),
+            preview_fps=preview_fps,
+            preview_age_ms=preview_age_ms,
         )
 
 
