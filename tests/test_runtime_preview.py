@@ -167,8 +167,8 @@ def test_glib_pump_respects_time_budget(monkeypatch):
     fake_glib = FakeGLib()
     monkeypatch.setattr(runtime_module, "_glib", fake_glib)
     monkeypatch.setattr(runtime_module.platform, "system", lambda: "Linux")
-    ticks = iter((0, 0, 1_000_000, 2_000_000, 3_000_000))
+    ticks = iter((0, 0, 1_000_000, 2_000_000, 3_000_000, 4_000_000))
     monkeypatch.setattr(runtime_module.time, "monotonic_ns", lambda: next(ticks))
 
-    assert runtime_module.pump_glib_events(time_budget_ms=2.0) == 2
-    assert fake_glib.calls == 2
+    assert runtime_module.pump_glib_events(time_budget_ms=4.0) == 4
+    assert fake_glib.calls == 4
