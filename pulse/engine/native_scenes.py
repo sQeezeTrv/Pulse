@@ -512,13 +512,30 @@ class NativeSceneCollection(QObject):
             return None
         return self._attach(scene, source)
 
+    def _scene_contains(self, scene: NativeScene, target_uuid: str, visited: set[str]) -> bool:
+        scene_uuid = scene.uuid
+        if scene_uuid in visited:
+            return False
+        visited.add(scene_uuid)
+        by_uuid = {candidate.uuid: candidate for candidate in self._scenes.values()}
+        for item in scene.items():
+            if item["type_id"] != "scene":
+                continue
+            nested_uuid = item["uuid"]
+            if nested_uuid == target_uuid:
+                return True
+            nested_scene = by_uuid.get(nested_uuid)
+            if nested_scene is not None and self._scene_contains(nested_scene, target_uuid, visited):
+                return True
+        return False
+
     def add_scene_as_source(self, scene_name: str) -> NativeItemRef | None:
         scene = self.current_scene_obj()
         nested = self._scenes.get(scene_name)
         if scene is None or nested is None:
             return None
-        if scene_name == self._current:
-            self.error.emit("Сцену нельзя добавить саму в себя.")
+        if nested is scene or self._scene_contains(nested, scene.uuid, set()):
+            self.error.emit("Нельзя добавить сцену: это создаст циклическую вложенность.")
             return None
         item_id = scene.add_scene(nested)
         metadata = next(item for item in scene.items() if item["id"] == item_id)
