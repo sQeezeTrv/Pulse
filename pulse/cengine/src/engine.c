@@ -535,6 +535,9 @@ pulse_engine_result_t pulse_engine_reset_video(
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
+    /* Raw callbacks keep the current video output active; detach before reset. */
+    if (engine->raw_video_callback_registered)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
     if (!valid_media_config(config))
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
 
