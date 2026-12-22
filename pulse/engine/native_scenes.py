@@ -666,6 +666,8 @@ class NativeSceneCollection(QObject):
             if new_ref is not None:
                 new_ref.item.set_transform(ref.item.get_transform())
                 self.transform_changed.emit()
+            else:
+                self._collect_unused_sources()
             return new_ref
         except Exception as exc:
             self.error.emit(str(exc))
