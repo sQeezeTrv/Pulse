@@ -328,6 +328,13 @@ class NativeSource:
         self._pointer = pointer
 
     @property
+    def _ptr(self):
+        # Temporary compatibility bridge for the legacy filter dialog.
+        # Remove after FiltersDialog uses the native filter API end-to-end.
+        from pylibobs._ffi import ffi
+        return ffi.cast("obs_source_t *", self._pointer.value) if self._pointer else ffi.NULL
+
+    @property
     def name(self) -> str:
         return self.info["name"]
 
