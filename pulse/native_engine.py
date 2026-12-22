@@ -361,6 +361,34 @@ class NativeSource:
         }
 
     @property
+    def balance(self) -> float:
+        value = ctypes.c_float()
+        self._engine._check(self._engine._lib.pulse_engine_source_get_balance(
+            self._require(), ctypes.byref(value)
+        ))
+        return value.value
+
+    @balance.setter
+    def balance(self, value: float) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_balance(
+            self._require(), value
+        ))
+
+    @property
+    def sync_offset(self) -> int:
+        value = ctypes.c_int64()
+        self._engine._check(self._engine._lib.pulse_engine_source_get_sync_offset(
+            self._require(), ctypes.byref(value)
+        ))
+        return value.value
+
+    @sync_offset.setter
+    def sync_offset(self, value: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_source_set_sync_offset(
+            self._require(), value
+        ))
+
+    @property
     def audio_state(self) -> dict[str, Any]:
         muted = ctypes.c_int()
         monitoring = ctypes.c_int()
@@ -936,6 +964,18 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p
         ]
         lib.pulse_engine_set_audio_channel.restype = ctypes.c_int
+        lib.pulse_engine_source_get_balance.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_float)
+        ]
+        lib.pulse_engine_source_get_balance.restype = ctypes.c_int
+        lib.pulse_engine_source_set_balance.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        lib.pulse_engine_source_set_balance.restype = ctypes.c_int
+        lib.pulse_engine_source_get_sync_offset.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)
+        ]
+        lib.pulse_engine_source_get_sync_offset.restype = ctypes.c_int
+        lib.pulse_engine_source_set_sync_offset.argtypes = [ctypes.c_void_p, ctypes.c_int64]
+        lib.pulse_engine_source_set_sync_offset.restype = ctypes.c_int
         lib.pulse_engine_source_get_audio_state.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
             ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_float),
