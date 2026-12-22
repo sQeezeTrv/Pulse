@@ -932,8 +932,11 @@ static void register_loaded_source(void *param, obs_source_t *source)
     source_load_context_t *context = param;
     const char *id = obs_source_get_id(source);
 
-    if (context->allocation_failed || id == NULL ||
-        obs_source_get_type(source) == OBS_SOURCE_TYPE_TRANSITION ||
+    if (context->allocation_failed) {
+        obs_source_remove(source);
+        return;
+    }
+    if (id == NULL || obs_source_get_type(source) == OBS_SOURCE_TYPE_TRANSITION ||
         strcmp(id, "group") == 0)
         return;
 
@@ -943,6 +946,7 @@ static void register_loaded_source(void *param, obs_source_t *source)
         pulse_scene_t *handle;
         if (raw_scene == NULL) {
             context->allocation_failed = true;
+            obs_source_remove(source);
             return;
         }
         scene_ref = obs_scene_get_ref(raw_scene);
@@ -952,6 +956,7 @@ static void register_loaded_source(void *param, obs_source_t *source)
                 obs_scene_release(scene_ref);
             free(handle);
             context->allocation_failed = true;
+            obs_source_remove(source);
             return;
         }
         handle->owner = context->engine;
@@ -966,6 +971,7 @@ static void register_loaded_source(void *param, obs_source_t *source)
                 obs_source_release(source_ref);
             free(handle);
             context->allocation_failed = true;
+            obs_source_remove(source);
             return;
         }
         handle->owner = context->engine;
