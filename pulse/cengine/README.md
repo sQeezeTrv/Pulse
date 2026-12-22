@@ -210,6 +210,40 @@ pulse_engine_start(engine);
 pulse_engine_configure_media(engine, &media);
 ```
 
-This slice does **not** load OBS modules yet. Consequently it does not provide source types, PipeWire capture, encoders, outputs, or a usable Pulse session. Module discovery/loading is the next runtime task and must account for the OBS 33 change where `obs_load_all_modules()` is deprecated and no longer performs the same automatic scan used by older versions.
+This slice now has an explicit module-loading ABI (v3), but it still does not provide source types, PipeWire capture, encoders, outputs, or a usable Pulse session until the host supplies actual plugin paths and the runtime is tested on a desktop. The engine deliberately does not guess platform install paths: OBS 33 uses different plugin layouts on Linux, Windows, and macOS, so discovery belongs in the launcher/packaging layer.
 
 The smoke test validates lifecycle and media-config rejection paths only. It intentionally does not initialize graphics, because that requires a real graphics session and an installed matching graphics module. A successful compile or smoke test is not yet evidence that video/audio initialization works on the target desktop.
+
+
+## Explicit OBS module loading (ABI v3)
+
+The host now supplies a list of discovered plugin binaries through
+`pulse_engine_load_modules()`. Each `pulse_engine_module_t` contains:
+
+- `name`: the exact key used by `obs_get_module()`;
+- `binary_path`: the full path to the module binary;
+- `data_path`: the module's data directory, or NULL if it has none.
+
+The engine opens each plugin with `obs_open_module()`, initializes it with
+`obs_init_module()`, and calls `obs_post_load_modules()` once after the
+pass. Known Qt frontend-only modules are skipped because Pulse does not create
+an OBS frontend QApplication: `frontend-tools`, `decklink-output-ui`,
+`decklink-captions`, `aja-output-ui`, and `obs-websocket`.
+
+A `pulse_engine_module_summary_t` reports supplied, loaded, already-loaded,
+skipped, and failed counts. Loading continues after an individual plugin
+failure so one optional plugin does not prevent other modules from becoming
+available. The function returns `PULSE_ENGINE_ERROR_MODULE_LOAD_FAILED`
+when at least one plugin fails; details are also written to the libobs log.
+
+**Important boundary:** this stage does not discover plugin directories or
+construct platform-specific layouts. The launcher must locate the correct
+OBS 33 module layout and pass concrete paths. This is intentional: Linux
+flat plugin directories, Windows per-module directories, and macOS plugin
+bundles cannot be safely represented by one hard-coded directory convention.
+The next task is to implement and test that host-side discovery against the
+actual Pulse packaging strategy.
+
+The smoke test only verifies that module loading is rejected before startup
+and before media initialization. It does not load real plugins because that
+requires a functioning graphics/audio runtime and a matching libobs install.
