@@ -73,8 +73,12 @@ def release_refs(sources: list[Source]) -> None:
 
 
 def dispose_source(source: Source) -> None:
-    """Пометить источник удалённым и отпустить ссылку (его настройки больше не нужны)."""
-    source.release()
+    """Пометить источник удалённым и отпустить его владеющую ссылку."""
+    native_remove = getattr(source, "remove", None)
+    if callable(native_remove):
+        native_remove()
+    else:
+        source.release()
 
 
 def read_settings(source: Source) -> dict[str, Any]:
