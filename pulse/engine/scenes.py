@@ -254,7 +254,12 @@ class SceneCollection(QObject):
         self._selected = None
         self._ensure_transition()
         dest = scene.as_source()
-        if previous is None or cut or self._transition_ms <= 0:
+        if self._transition is None:
+            # Transition creation can fail (for example, a missing OBS
+            # transition module). Keep scene switching functional by
+            # assigning the program output directly.
+            get_lib().obs_set_output_source(0, dest._ptr)
+        elif previous is None or cut or self._transition_ms <= 0:
             self._transition.set_source(dest)
         elif previous != name:
             self._transition.start(dest, self._transition_ms)
