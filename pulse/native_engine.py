@@ -437,6 +437,22 @@ class NativeSource:
             self._require()
         ))
 
+    def filters(self) -> list["NativeSource"]:
+        count = ctypes.c_uint32()
+        self._engine._check(self._engine._lib.pulse_engine_source_filter_count(
+            self._require(), ctypes.byref(count)
+        ))
+        result = []
+        for index in range(count.value):
+            pointer = ctypes.c_void_p()
+            self._engine._check(self._engine._lib.pulse_engine_source_filter_get(
+                self._require(), index, ctypes.byref(pointer)
+            ))
+            filter_source = NativeSource(self._engine, pointer)
+            self._engine.sources.append(filter_source)
+            result.append(filter_source)
+        return result
+
     def add_filter(self, filter_source: "NativeSource") -> None:
         if filter_source._engine is not self._engine:
             raise ValueError("Фильтр принадлежит другому движку.")
@@ -979,6 +995,14 @@ class NativeEngine:
         lib.pulse_engine_transition_set_size.restype = ctypes.c_int
         lib.pulse_engine_transition_set_program.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_transition_set_program.restype = ctypes.c_int
+        lib.pulse_engine_source_filter_count.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_source_filter_count.restype = ctypes.c_int
+        lib.pulse_engine_source_filter_get.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_source_filter_get.restype = ctypes.c_int
         lib.pulse_engine_source_add_filter.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         lib.pulse_engine_source_add_filter.restype = ctypes.c_int
         lib.pulse_engine_source_remove_filter.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
