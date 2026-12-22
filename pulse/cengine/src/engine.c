@@ -704,6 +704,75 @@ pulse_engine_result_t pulse_engine_source_save_json(
     return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
 }
 
+pulse_engine_result_t pulse_engine_source_get_settings_json(
+    const pulse_source_t *source, char *buffer, size_t capacity)
+{
+    obs_data_t *settings;
+    const char *json;
+    bool copied;
+    if (source == NULL || source->ptr == NULL || buffer == NULL || capacity == 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    settings = obs_source_get_settings(source->ptr);
+    if (settings == NULL)
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    json = obs_data_get_json(settings);
+    copied = copy_text(json, buffer, capacity);
+    obs_data_release(settings);
+    return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+}
+
+pulse_engine_result_t pulse_engine_source_defaults_json(
+    pulse_engine_t *engine, const char *type_id, char *buffer, size_t capacity)
+{
+    obs_data_t *settings;
+    const char *json;
+    bool copied;
+    if (engine == NULL || type_id == NULL || buffer == NULL || capacity == 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    settings = obs_get_source_defaults(type_id);
+    if (settings == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    json = obs_data_get_json(settings);
+    copied = copy_text(json, buffer, capacity);
+    obs_data_release(settings);
+    return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+}
+
+pulse_engine_result_t pulse_engine_source_add_filter(
+    pulse_source_t *source, pulse_source_t *filter)
+{
+    if (source == NULL || filter == NULL || source->ptr == NULL || filter->ptr == NULL ||
+        source->owner != filter->owner ||
+        obs_source_get_type(filter->ptr) != OBS_SOURCE_TYPE_FILTER)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_filter_add(source->ptr, filter->ptr);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_remove_filter(
+    pulse_source_t *source, pulse_source_t *filter)
+{
+    if (source == NULL || filter == NULL || source->ptr == NULL || filter->ptr == NULL ||
+        source->owner != filter->owner ||
+        obs_source_get_type(filter->ptr) != OBS_SOURCE_TYPE_FILTER)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_filter_remove(source->ptr, filter->ptr);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_filter_index(
+    pulse_source_t *source, pulse_source_t *filter, uint32_t index)
+{
+    if (source == NULL || filter == NULL || source->ptr == NULL || filter->ptr == NULL ||
+        source->owner != filter->owner ||
+        obs_source_get_type(filter->ptr) != OBS_SOURCE_TYPE_FILTER)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_filter_set_index(source->ptr, filter->ptr, index);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_source_set_name(
     pulse_source_t *source, const char *name)
 {
