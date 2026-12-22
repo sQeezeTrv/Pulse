@@ -2,6 +2,7 @@
 
 #include <obs.h>
 #include <obs-audio-controls.h>
+#include <obs-properties.h>
 #include <media-io/audio-io.h>
 #include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
@@ -1596,6 +1597,182 @@ pulse_engine_result_t pulse_engine_audio_fader_get(
     *out_db = obs_fader_get_db(fader->ptr);
     *out_deflection = obs_fader_get_deflection(fader->ptr);
     return PULSE_ENGINE_OK;
+}
+
+static void set_property_list_value(
+    obs_data_t *item, obs_property_t *property, size_t index, enum obs_combo_format format)
+{
+    switch (format) {
+    case OBS_COMBO_FORMAT_INT:
+        obs_data_set_int(item, "value", obs_property_list_item_int(property, index));
+        break;
+    case OBS_COMBO_FORMAT_FLOAT:
+        obs_data_set_double(item, "value", obs_property_list_item_float(property, index));
+        break;
+    case OBS_COMBO_FORMAT_BOOL:
+        obs_data_set_bool(item, "value", obs_property_list_item_bool(property, index));
+        break;
+    case OBS_COMBO_FORMAT_STRING: {
+        const char *value = obs_property_list_item_string(property, index);
+        obs_data_set_string(item, "value", value != NULL ? value : "");
+        break;
+    }
+    default:
+        obs_data_set_string(item, "value", "");
+        break;
+    }
+}
+
+pulse_engine_result_t pulse_engine_source_properties_json(
+    pulse_engine_t *engine, const char *type_id, const char *settings_json,
+    char *buffer, size_t capacity)
+{
+    obs_data_t *settings = NULL;
+    obs_data_t *root = NULL;
+    obs_data_array_t *array = NULL;
+    obs_properties_t *properties;
+    obs_property_t *property;
+    const char *json;
+    bool copied;
+
+    if (engine == NULL || type_id == NULL || buffer == NULL || capacity == 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    properties = obs_get_source_properties(type_id);
+    if (properties == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (settings_json != NULL) {
+        settings = obs_data_create_from_json(settings_json);
+        if (settings == NULL) {
+            obs_properties_destroy(properties);
+            return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+        }
+        obs_properties_apply_settings(properties, settings);
+    }
+
+    root = obs_data_create();
+    array = obs_data_array_create();
+    if (root == NULL || array == NULL) {
+        if (root != NULL)
+            obs_data_release(root);
+        if (array != NULL)
+            obs_data_array_release(array);
+        if (settings != NULL)
+            obs_data_release(settings);
+        obs_properties_destroy(properties);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+
+    property = obs_properties_first(properties);
+    while (property != NULL) {
+        obs_data_t *entry = obs_data_create();
+        const char *name = obs_property_name(property);
+        const char *description = obs_property_description(property);
+        const char *long_description = obs_property_long_description(property);
+        enum obs_property_type type = obs_property_get_type(property);
+
+        if (entry == NULL) {
+            obs_data_release(root);
+            obs_data_array_release(array);
+            if (settings != NULL)
+                obs_data_release(settings);
+            obs_properties_destroy(properties);
+            return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+        }
+
+        obs_data_set_string(entry, "name", name != NULL ? name : "");
+        obs_data_set_string(entry, "description", description != NULL ? description : "");
+        obs_data_set_string(entry, "long_description",
+                            long_description != NULL ? long_description : "");
+        obs_data_set_int(entry, "type", (long long)type);
+        obs_data_set_bool(entry, "enabled", obs_property_enabled(property));
+        obs_data_set_bool(entry, "visible", obs_property_visible(property));
+
+        switch (type) {
+        case OBS_PROPERTY_INT:
+            obs_data_set_int(entry, "min", obs_property_int_min(property));
+            obs_data_set_int(entry, "max", obs_property_int_max(property));
+            obs_data_set_int(entry, "step", obs_property_int_step(property));
+            break;
+        case OBS_PROPERTY_FLOAT:
+            obs_data_set_double(entry, "min", obs_property_float_min(property));
+            obs_data_set_double(entry, "max", obs_property_float_max(property));
+            obs_data_set_double(entry, "step", obs_property_float_step(property));
+            break;
+        case OBS_PROPERTY_TEXT:
+            obs_data_set_int(entry, "text_type", obs_property_text_type(property));
+            obs_data_set_bool(entry, "monospace", obs_property_text_monospace(property));
+            break;
+        case OBS_PROPERTY_PATH: {
+            const char *filter = obs_property_path_filter(property);
+            const char *default_path = obs_property_path_default_path(property);
+            obs_data_set_int(entry, "path_type", obs_property_path_type(property));
+            obs_data_set_string(entry, "filter", filter != NULL ? filter : "");
+            obs_data_set_string(entry, "default_path", default_path != NULL ? default_path : "");
+            break;
+        }
+        case OBS_PROPERTY_LIST: {
+            enum obs_combo_format format = obs_property_list_format(property);
+            size_t count = obs_property_list_item_count(property);
+            size_t index;
+            obs_data_array_t *items = obs_data_array_create();
+            obs_data_set_int(entry, "list_type", obs_property_list_type(property));
+            obs_data_set_int(entry, "list_format", format);
+            if (items == NULL) {
+                obs_data_release(entry);
+                obs_data_release(root);
+                obs_data_array_release(array);
+                if (settings != NULL)
+                    obs_data_release(settings);
+                obs_properties_destroy(properties);
+                return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+            }
+            for (index = 0; index < count; ++index) {
+                obs_data_t *option = obs_data_create();
+                const char *label = obs_property_list_item_name(property, index);
+                if (option == NULL) {
+                    obs_data_array_release(items);
+                    obs_data_release(entry);
+                    obs_data_release(root);
+                    obs_data_array_release(array);
+                    if (settings != NULL)
+                        obs_data_release(settings);
+                    obs_properties_destroy(properties);
+                    return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+                }
+                obs_data_set_string(option, "name", label != NULL ? label : "");
+                set_property_list_value(option, property, index, format);
+                obs_data_set_bool(option, "disabled",
+                                  obs_property_list_item_disabled(property, index));
+                obs_data_array_push_back(items, option);
+                obs_data_release(option);
+            }
+            obs_data_set_array(entry, "items", items);
+            obs_data_array_release(items);
+            break;
+        }
+        default:
+            break;
+        }
+
+        obs_data_array_push_back(array, entry);
+        obs_data_release(entry);
+        if (!obs_property_next(&property))
+            break;
+    }
+
+    obs_data_set_array(root, "properties", array);
+    json = obs_data_get_json(root);
+    copied = copy_text(json, buffer, capacity);
+
+    obs_data_release(root);
+    obs_data_array_release(array);
+    if (settings != NULL)
+        obs_data_release(settings);
+    obs_properties_destroy(properties);
+    return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
 }
 
 pulse_engine_result_t pulse_engine_source_get_settings_json(
