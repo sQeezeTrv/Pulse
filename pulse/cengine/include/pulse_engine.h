@@ -260,8 +260,9 @@ typedef struct pulse_engine_transform {
  *
  * The host must serialize engine API calls that create, mutate, enumerate or
  * release handles. The C handle registries are not internally locked. The
- * raw-video callback is the only API path invoked concurrently by libobs;
- * callbacks must not call back into the engine API.
+ * libobs may invoke raw-video and audio-meter callbacks concurrently on
+ * its own threads. These callbacks only touch callback-owned state and must
+ * not call back into the engine API.
  */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_count(
     pulse_engine_t *engine, pulse_engine_type_category_t category, uint32_t *out_count);
