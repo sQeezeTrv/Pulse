@@ -386,7 +386,10 @@ class MainWindow(QMainWindow):
     def _update_stats(self) -> None:
         stats = self.studio.runtime.stats()
         try:
-            cpu = self._process.cpu_percent(None)
+            # psutil reports process CPU against one logical core (so it can exceed 100%).
+            # Normalize to total machine capacity to match system-monitor percentages.
+            logical_cpus = max(1, psutil.cpu_count(logical=True) or 1)
+            cpu = self._process.cpu_percent(None) / logical_cpus
             ram = self._process.memory_info().rss / (1024 * 1024)
         except psutil.Error:
             cpu, ram = 0.0, 0.0
