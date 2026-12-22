@@ -397,7 +397,7 @@ class MainWindow(QMainWindow):
             f"CPU {cpu:.0f}%",
             f"ОЗУ {ram:.0f} МБ",
             f"рендер {stats.fps:.1f} FPS / {stats.frame_time_ms:.1f} мс / лаг {stats.lagged_frames}",
-            f"предпросмотр {stats.preview_fps:.1f} FPS",
+            (f"предпросмотр {stats.preview_fps:.1f} FPS" +\n             (f" · кадр {stats.preview_age_ms:.0f} мс назад" if stats.preview_age_ms is not None else " · нет кадров")),
         ]
         stream = self.outputs.stats("stream")
         if stream.state != STATE_IDLE:
