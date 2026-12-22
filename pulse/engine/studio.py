@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -33,7 +34,13 @@ class Studio(QObject):
     def __init__(self, config: AppConfig, parent=None):
         super().__init__(parent)
         self.config = config
-        self.runtime = ObsRuntime(config)
+        backend = os.environ.get("PULSE_ENGINE_BACKEND", "python").strip().lower()
+        if backend in {"c", "native"}:
+            from pulse.engine.native_runtime import NativeObsRuntime
+            self.runtime = NativeObsRuntime(config)
+            log.info("Используется нативный C Engine")
+        else:
+            self.runtime = ObsRuntime(config)
         self.scenes: SceneCollection | None = None
         self.audio: AudioManager | None = None
         self.outputs: OutputManager | None = None
