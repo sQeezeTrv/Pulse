@@ -241,7 +241,6 @@ class NativeAudioManager(AudioManager):
                 entry.levels = (magnitude, peak)
             except Exception:
                 log.debug("Не удалось прочитать уровни %s", entry.name, exc_info=True)
-        self.changed.emit()
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
