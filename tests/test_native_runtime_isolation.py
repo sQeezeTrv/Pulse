@@ -234,3 +234,32 @@ def test_native_duplicate_item_removes_clone_when_attach_fails(monkeypatch):
     assert engine.sources == []
     assert collection._sources == {}
 
+def test_native_engine_keeps_ctypes_video_callback_alive_until_removal():
+    from pulse.native_engine import NativeEngine
+
+    class FakeLib:
+        @staticmethod
+        def pulse_engine_add_raw_video_callback(*_args):
+            return 0
+
+        @staticmethod
+        def pulse_engine_remove_raw_video_callback(*_args):
+            return 0
+
+    engine = NativeEngine.__new__(NativeEngine)
+    engine._lib = FakeLib()
+    engine._handle = ctypes.c_void_p(1)
+    engine._started = True
+    engine._raw_video_callback = None
+    callback = NativeEngine.raw_video_callback_type(
+        lambda _param, _frame: None
+    )
+
+    engine.add_raw_video_callback(2, 2, 1, callback, 1234)
+
+    assert engine._raw_video_callback is callback
+
+    engine.remove_raw_video_callback()
+
+    assert engine._raw_video_callback is None
+
