@@ -467,6 +467,7 @@ pulse_engine_result_t pulse_engine_input_type_count(
 {
     size_t index = 0;
     const char *id = NULL;
+    const char *unversioned = NULL;
     uint32_t count = 0;
 
     if (engine == NULL || out_count == NULL)
@@ -474,7 +475,7 @@ pulse_engine_result_t pulse_engine_input_type_count(
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
 
-    while (obs_enum_input_types2(index, &id, NULL)) {
+    while (obs_enum_input_types2(index, &id, &unversioned)) {
         ++count;
         ++index;
     }
