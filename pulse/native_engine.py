@@ -282,6 +282,62 @@ class NativeSource:
         self._pointer = pointer
 
     @property
+    def name(self) -> str:
+        return self.info["name"]
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self.rename(value)
+
+    @property
+    def id(self) -> str:
+        return self.info["type_id"]
+
+    @property
+    def uuid(self) -> str:
+        return self.info["uuid"]
+
+    @property
+    def muted(self) -> bool:
+        return self.audio_state["muted"]
+
+    @muted.setter
+    def muted(self, value: bool) -> None:
+        self.set_muted(value)
+
+    @property
+    def monitoring_enabled(self) -> bool:
+        return self.audio_state["monitoring"]
+
+    @monitoring_enabled.setter
+    def monitoring_enabled(self, value: bool) -> None:
+        self.set_monitoring(value)
+
+    @property
+    def audio_mixers(self) -> int:
+        return int(self.audio_state["mixers"])
+
+    @audio_mixers.setter
+    def audio_mixers(self, value: int) -> None:
+        self.set_mixers(value)
+
+    @property
+    def volume(self) -> float:
+        return float(self.audio_state["volume"])
+
+    @volume.setter
+    def volume(self, value: float) -> None:
+        self.set_volume(value)
+
+    @property
+    def width(self) -> int:
+        return self.dimensions[0]
+
+    @property
+    def height(self) -> int:
+        return self.dimensions[1]
+
+    @property
     def info(self) -> dict[str, str]:
         name = ctypes.create_string_buffer(1024)
         type_id = ctypes.create_string_buffer(256)
@@ -483,6 +539,23 @@ class NativeScene:
             self._require(), nested_scene._require(), ctypes.byref(item_id)
         ))
         return item_id.value
+
+    @property
+    def info(self) -> dict[str, str]:
+        name = ctypes.create_string_buffer(1024)
+        uuid = ctypes.create_string_buffer(128)
+        self._engine._check(self._engine._lib.pulse_engine_scene_get_info(
+            self._require(), name, len(name), uuid, len(uuid)
+        ))
+        return {
+            "name": name.value.decode("utf-8", errors="replace"),
+            "uuid": uuid.value.decode("utf-8", errors="replace"),
+            "type_id": "scene",
+        }
+
+    @property
+    def uuid(self) -> str:
+        return self.info["uuid"]
 
     @property
     def name(self) -> str:
@@ -728,6 +801,11 @@ class NativeEngine:
         lib.pulse_engine_scene_clear.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_scene_clear.restype = ctypes.c_int
         lib.pulse_engine_scene_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_get_info.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_size_t,
+        ]
+        lib.pulse_engine_scene_get_info.restype = ctypes.c_int
         lib.pulse_engine_scene_get_name.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
