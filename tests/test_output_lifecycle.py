@@ -128,3 +128,10 @@ def test_stop_exception_falls_back_to_force_stop():
     assert "simulated stop failure" in job.error
     assert output.force_stop_count == 1
     assert job.stop_requested_at > 0
+
+
+def test_dropped_percent_is_calculated_from_output_frames():
+    from pulse.engine.outputs import OutputStats
+
+    assert OutputStats(dropped=5, total_frames=100).dropped_percent == 5.0
+    assert OutputStats(dropped=0, total_frames=0).dropped_percent == 0.0
