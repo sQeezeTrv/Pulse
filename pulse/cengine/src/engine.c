@@ -3,6 +3,7 @@
 #include <obs.h>
 #include <obs-audio-controls.h>
 #include <obs-properties.h>
+#include <obs-nix-platform.h>
 #include <graphics/matrix4.h>
 #include <media-io/audio-io.h>
 #include <util/base.h>
