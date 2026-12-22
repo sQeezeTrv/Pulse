@@ -35,6 +35,26 @@ class _MediaConfig(ctypes.Structure):
     ]
 
 
+class _Transform(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32),
+        ("position_x", ctypes.c_double),
+        ("position_y", ctypes.c_double),
+        ("scale_x", ctypes.c_double),
+        ("scale_y", ctypes.c_double),
+        ("rotation", ctypes.c_double),
+        ("alignment", ctypes.c_uint32),
+        ("bounds_type", ctypes.c_int32),
+        ("bounds_alignment", ctypes.c_uint32),
+        ("bounds_width", ctypes.c_double),
+        ("bounds_height", ctypes.c_double),
+        ("crop_left", ctypes.c_int32),
+        ("crop_top", ctypes.c_int32),
+        ("crop_right", ctypes.c_int32),
+        ("crop_bottom", ctypes.c_int32),
+    ]
+
+
 class _Module(ctypes.Structure):
     _fields_ = [
         ("struct_size", ctypes.c_uint32),
@@ -99,6 +119,26 @@ class NativeSource:
     def __init__(self, engine: "NativeEngine", pointer: ctypes.c_void_p):
         self._engine = engine
         self._pointer = pointer
+
+    @property
+    def info(self) -> dict[str, str]:
+        name = ctypes.create_string_buffer(1024)
+        type_id = ctypes.create_string_buffer(256)
+        uuid = ctypes.create_string_buffer(128)
+        self._engine._check(self._engine._lib.pulse_engine_source_get_info(
+            self._require(), name, len(name), type_id, len(type_id), uuid, len(uuid)
+        ))
+        return {
+            "name": name.value.decode("utf-8", errors="replace"),
+            "type_id": type_id.value.decode("utf-8", errors="replace"),
+            "uuid": uuid.value.decode("utf-8", errors="replace"),
+        }
+
+    def update(self, settings: dict[str, Any]) -> None:
+        payload = json.dumps(settings, ensure_ascii=False, separators=(",", ":")).encode()
+        self._engine._check(self._engine._lib.pulse_engine_source_update_json(
+            self._require(), payload
+        ))
 
     def release(self) -> None:
         if self._pointer:
@@ -191,6 +231,33 @@ class NativeScene:
             })
         return result
 
+    def get_transform(self, item_id: int) -> dict[str, float | int]:
+        value = _Transform()
+        value.struct_size = ctypes.sizeof(_Transform)
+        self._engine._check(self._engine._lib.pulse_engine_scene_get_item_transform(
+            self._require(), item_id, ctypes.byref(value)
+        ))
+        return {
+            field: getattr(value, field)
+            for field, *_ in _Transform._fields_
+            if field != "struct_size"
+        }
+
+    def set_transform(self, item_id: int, transform: dict[str, float | int]) -> None:
+        value = _Transform()
+        value.struct_size = ctypes.sizeof(_Transform)
+        for field, *_ in _Transform._fields_:
+            if field != "struct_size" and field in transform:
+                setattr(value, field, transform[field])
+        self._engine._check(self._engine._lib.pulse_engine_scene_set_item_transform(
+            self._require(), item_id, ctypes.byref(value)
+        ))
+
+    def set_order(self, item_id: int, position: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_scene_set_item_order(
+            self._require(), item_id, position
+        ))
+
     def release(self) -> None:
         if self._pointer:
             self._engine._lib.pulse_engine_scene_release(self._pointer)
@@ -255,6 +322,25 @@ class NativeEngine:
         ]
         lib.pulse_engine_source_create.restype = ctypes.c_int
         lib.pulse_engine_source_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_source_update_json.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.pulse_engine_source_update_json.restype = ctypes.c_int
+        lib.pulse_engine_source_get_info.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t,
+        ]
+        lib.pulse_engine_source_get_info.restype = ctypes.c_int
+        lib.pulse_engine_scene_set_item_order.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.c_int32
+        ]
+        lib.pulse_engine_scene_set_item_order.restype = ctypes.c_int
+        lib.pulse_engine_scene_get_item_transform.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(_Transform)
+        ]
+        lib.pulse_engine_scene_get_item_transform.restype = ctypes.c_int
+        lib.pulse_engine_scene_set_item_transform.argtypes = [
+            ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(_Transform)
+        ]
+        lib.pulse_engine_scene_set_item_transform.restype = ctypes.c_int
         lib.pulse_engine_scene_add_source.argtypes = [
             ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)
         ]
