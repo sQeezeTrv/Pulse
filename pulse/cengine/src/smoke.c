@@ -17,6 +17,11 @@ int main(void)
     pulse_engine_media_config_t media;
     char version[64];
 
+    if (pulse_engine_get_abi_version() != PULSE_ENGINE_ABI_VERSION) {
+        fprintf(stderr, "C Engine ABI version mismatch\\n");
+        return 1;
+    }
+
     result = pulse_engine_create("ru-RU", NULL, &first);
     if (result != PULSE_ENGINE_OK)
         return fail("create first", result);
