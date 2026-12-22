@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 import logging
-import math
-from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
@@ -23,58 +21,19 @@ from pylibobs import (
 from pylibobs._ffi import ffi, get_lib
 
 from pulse.config import AudioConfig
+from pulse.engine.audio_base import (
+    AudioEntry, AudioManagerBase, CHANNEL_DESKTOP, CHANNEL_MIC,
+    DESKTOP_NAME, DESKTOP_TYPE, MIC_NAME, MIC_TYPE, SILENCE_DB, TRACK_COUNT, _db,
+)
 from pulse.engine.catalog import output_flags, source_has_audio
-from pulse.engine.scenes import SceneCollection
 from pulse.engine.util import adopt_borrowed, dispose_source, drop_ref, unique_name
 
 log = logging.getLogger(__name__)
 
-CHANNEL_DESKTOP = 1
-CHANNEL_MIC = 2
-DESKTOP_TYPE = "pulse_output_capture"
-MIC_TYPE = "pulse_input_capture"
-DESKTOP_NAME = "Звук рабочего стола"
-MIC_NAME = "Микрофон"
-TRACK_COUNT = 6
-SILENCE_DB = -100.0
 
-
-@dataclass(eq=False)
-class AudioEntry:
-    source: Source
-    uuid: str
-    is_global: bool
-    owned_ref: bool            # держим собственную ссылку (не скопированную из коллекции)
-    meter: VolumeMeter | None = None
-    fader: Fader | None = None
-    levels: tuple = field(default_factory=lambda: ([SILENCE_DB] * 2, [SILENCE_DB] * 2))
-
-    @property
-    def name(self) -> str:
-        return self.source.name
-
-
-def _db(value: float) -> float:
-    if value is None or math.isnan(value):
-        return SILENCE_DB
-    return max(SILENCE_DB, value) if value != float("-inf") else SILENCE_DB
-
-
-class AudioManager(QObject):
-    entries_changed = Signal()
-    changed = Signal()
-    error = Signal(str)
-
-    def __init__(self, scenes: SceneCollection, config: AudioConfig, parent=None):
-        super().__init__(parent)
-        self._scenes = scenes
-        self._config = config
-        self._globals: dict[int, Source] = {}
-        self._entries: dict[str, AudioEntry] = {}
-        self._order: list[str] = []
-        # switch_scene() always emits items_changed after scene_switched;
-        # listening to both signals refreshes the mixer twice per switch.
-        scenes.items_changed.connect(self.refresh)
+class AudioManager(AudioManagerBase):
+    # switch_scene() always emits items_changed after scene_switched;
+    # listening to both signals refreshes the mixer twice per switch.
 
     # ==================================================================
     # Глобальные входы
