@@ -243,13 +243,15 @@ class FiltersDialog(QDialog):
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
-        has_audio = catalog.source_has_audio(catalog.output_flags(self._source.id))
-        has_video = catalog.source_has_video(catalog.output_flags(self._source.id))
+        engine = getattr(self._source, "_engine", None)
+        flags = catalog.output_flags(self._source.id, engine=engine)
+        has_audio = catalog.source_has_audio(flags)
+        has_video = catalog.source_has_video(flags)
         groups = []
         if has_audio:
-            groups.append(("Звук", catalog.list_filter_types(audio=True)))
+            groups.append(("Звук", catalog.list_filter_types(audio=True, engine=engine)))
         if has_video:
-            groups.append(("Видео", catalog.list_filter_types(audio=False)))
+            groups.append(("Видео", catalog.list_filter_types(audio=False, engine=engine)))
         for title, entries in groups:
             sub = menu.addMenu(title)
             for type_id, name in entries:
