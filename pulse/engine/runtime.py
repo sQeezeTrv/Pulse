@@ -373,8 +373,8 @@ class ObsRuntime:
     # Статистика
     # ------------------------------------------------------------------
 
-    def stats(self) -> RuntimeStats:
-        lib = get_lib()
+    def preview_stats(self) -> dict[str, float | int | None]:
+        """Return preview-only metrics without querying libobs runtime statistics."""
         now = time.monotonic()
         now_ns = time.monotonic_ns()
         bridge = self._bridge
@@ -399,21 +399,25 @@ class ObsRuntime:
                 self._preview_stats_display = self._preview_display_total
                 self._preview_stats_bytes = bytes_total
                 self._preview_stats_at = now
-            preview_fps = self._preview_fps
-            preview_display_fps = self._preview_display_fps
-            preview_mb_s = self._preview_mb_s
-            preview_age_ms = ((now_ns - self._last_frame_received_ns) / 1e6
-                              if self._last_frame_received_ns else None)
+            return {
+                "preview_fps": self._preview_fps,
+                "preview_display_fps": self._preview_display_fps,
+                "preview_mb_s": self._preview_mb_s,
+                "preview_age_ms": (
+                    (now_ns - self._last_frame_received_ns) / 1e6
+                    if self._last_frame_received_ns else None
+                ),
+                "preview_dropped": int(dropped_total),
+            }
+
+    def stats(self) -> RuntimeStats:
+        lib = get_lib()
         return RuntimeStats(
             fps=float(lib.obs_get_active_fps()),
             frame_time_ms=float(lib.obs_get_average_frame_time_ns()) / 1e6,
             lagged_frames=int(lib.obs_get_lagged_frames()),
             total_frames=int(lib.obs_get_total_frames()),
-            preview_fps=preview_fps,
-            preview_display_fps=preview_display_fps,
-            preview_mb_s=preview_mb_s,
-            preview_age_ms=preview_age_ms,
-            preview_dropped=int(dropped_total),
+            **self.preview_stats(),
         )
 
 
