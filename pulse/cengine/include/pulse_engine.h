@@ -272,6 +272,14 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get_item_transform(
     const pulse_scene_t *scene, int64_t item_id, pulse_engine_transform_t *transform);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_set_item_transform(
     pulse_scene_t *scene, int64_t item_id, const pulse_engine_transform_t *transform);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_count(
+    pulse_engine_t *engine, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_scene_get(
+    pulse_engine_t *engine, uint32_t index, pulse_scene_t **out_scene);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_count(
+    pulse_engine_t *engine, uint32_t *out_count);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get(
+    pulse_engine_t *engine, uint32_t index, pulse_source_t **out_source);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_save_sources_json(
     pulse_engine_t *engine, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_load_sources_json(
