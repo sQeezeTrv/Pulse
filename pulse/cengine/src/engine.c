@@ -2860,7 +2860,14 @@ void pulse_engine_destroy(pulse_engine_t *engine)
     if (engine == NULL)
         return;
 
-    (void)pulse_engine_shutdown(engine);
+    /*
+     * Never free the callback context while libobs may still call it. The
+     * caller can retry shutdown; leaking this handle is safer than a
+     * use-after-free if teardown cannot be completed.
+     */
+    if (pulse_engine_shutdown(engine) != PULSE_ENGINE_OK)
+        return;
+
     free(engine->locale);
     free(engine->module_config_path);
     free(engine);
