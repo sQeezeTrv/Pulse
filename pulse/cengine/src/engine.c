@@ -643,6 +643,121 @@ pulse_engine_result_t pulse_engine_scene_set_item_locked(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_scene_set_item_order(
+    pulse_scene_t *scene, int64_t item_id, int32_t position)
+{
+    obs_sceneitem_t *item;
+    if (scene == NULL || scene->ptr == NULL || position < 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_sceneitem_set_order_position(item, position);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_get_item_transform(
+    const pulse_scene_t *scene, int64_t item_id, pulse_engine_transform_t *transform)
+{
+    obs_sceneitem_t *item;
+    struct vec2 position;
+    struct vec2 scale;
+    struct vec2 bounds;
+    struct obs_sceneitem_crop crop;
+
+    if (scene == NULL || scene->ptr == NULL || transform == NULL ||
+        transform->struct_size < sizeof(*transform))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    obs_sceneitem_get_pos(item, &position);
+    obs_sceneitem_get_scale(item, &scale);
+    obs_sceneitem_get_bounds(item, &bounds);
+    obs_sceneitem_get_crop(item, &crop);
+    transform->position_x = position.x;
+    transform->position_y = position.y;
+    transform->scale_x = scale.x;
+    transform->scale_y = scale.y;
+    transform->rotation = obs_sceneitem_get_rot(item);
+    transform->alignment = obs_sceneitem_get_alignment(item);
+    transform->bounds_type = (int32_t)obs_sceneitem_get_bounds_type(item);
+    transform->bounds_alignment = obs_sceneitem_get_bounds_alignment(item);
+    transform->bounds_width = bounds.x;
+    transform->bounds_height = bounds.y;
+    transform->crop_left = crop.left;
+    transform->crop_top = crop.top;
+    transform->crop_right = crop.right;
+    transform->crop_bottom = crop.bottom;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_scene_set_item_transform(
+    pulse_scene_t *scene, int64_t item_id, const pulse_engine_transform_t *transform)
+{
+    obs_sceneitem_t *item;
+    struct vec2 position;
+    struct vec2 scale;
+    struct vec2 bounds;
+    struct obs_sceneitem_crop crop;
+
+    if (scene == NULL || scene->ptr == NULL || transform == NULL ||
+        transform->struct_size < sizeof(*transform))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    item = lookup_scene_item(scene->ptr, item_id);
+    if (item == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    position.x = (float)transform->position_x;
+    position.y = (float)transform->position_y;
+    scale.x = (float)transform->scale_x;
+    scale.y = (float)transform->scale_y;
+    bounds.x = (float)transform->bounds_width;
+    bounds.y = (float)transform->bounds_height;
+    crop.left = transform->crop_left;
+    crop.top = transform->crop_top;
+    crop.right = transform->crop_right;
+    crop.bottom = transform->crop_bottom;
+
+    obs_sceneitem_set_pos(item, &position);
+    obs_sceneitem_set_scale(item, &scale);
+    obs_sceneitem_set_rot(item, (float)transform->rotation);
+    obs_sceneitem_set_alignment(item, transform->alignment);
+    obs_sceneitem_set_bounds_type(item, (enum obs_bounds_type)transform->bounds_type);
+    obs_sceneitem_set_bounds_alignment(item, transform->bounds_alignment);
+    obs_sceneitem_set_bounds(item, &bounds);
+    obs_sceneitem_set_crop(item, &crop);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_update_json(
+    pulse_source_t *source, const char *settings_json)
+{
+    obs_data_t *settings;
+    if (source == NULL || source->ptr == NULL || settings_json == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    settings = obs_data_create_from_json(settings_json);
+    if (settings == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_update(source->ptr, settings);
+    obs_data_release(settings);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_get_info(
+    const pulse_source_t *source, char *name, size_t name_capacity,
+    char *type_id, size_t type_capacity, char *uuid, size_t uuid_capacity)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (!copy_text(obs_source_get_name(source->ptr), name, name_capacity) ||
+        !copy_text(obs_source_get_id(source->ptr), type_id, type_capacity) ||
+        !copy_text(obs_source_get_uuid(source->ptr), uuid, uuid_capacity))
+        return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_get_item_count(
     const pulse_scene_t *scene, uint32_t *out_count)
 {
