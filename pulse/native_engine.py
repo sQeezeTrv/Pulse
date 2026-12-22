@@ -888,6 +888,7 @@ class NativeEngine:
         self._configure_abi()
         self._handle = ctypes.c_void_p()
         self._started = False
+        self._raw_video_callback: _RawVideoCallback | None = None
         self.scenes: list[NativeScene] = []
         self.sources: list[NativeSource] = []
         self.meters: list[NativeAudioMeter] = []
@@ -1530,11 +1531,15 @@ class NativeEngine:
             self._handle, width, height, frame_rate_divisor,
             callback, ctypes.c_void_p(param),
         ))
+        # ctypes does not keep callbacks alive after passing their address to C.
+        self._raw_video_callback = callback
 
     def remove_raw_video_callback(self) -> None:
         if not self.started:
+            self._raw_video_callback = None
             return
         self._check(self._lib.pulse_engine_remove_raw_video_callback(self._handle))
+        self._raw_video_callback = None
 
     def runtime_stats(self) -> dict[str, float | int]:
         fps = ctypes.c_double()
@@ -1761,6 +1766,7 @@ class NativeEngine:
             if was_started:
                 result = self._lib.pulse_engine_shutdown(handle)
             self._lib.pulse_engine_destroy(handle)
+        self._raw_video_callback = None
         self._invalidate_handles()
         if result != 0:
             self._check(result)
