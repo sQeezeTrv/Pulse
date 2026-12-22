@@ -131,4 +131,22 @@ def test_apply_preview_fps_restores_previous_callback_if_new_rate_fails(monkeypa
     with pytest.raises(RuntimeError, match="registration failed"):
         runtime.apply_preview_fps(15)
 
-    assert installed == [15, None]
+    assert installed == [15, 30]
+
+
+
+def test_apply_video_uses_new_output_fps_for_preview_divisor(monkeypatch):
+    from pulse.config import VideoConfig
+
+    runtime = make_runtime()
+    monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: True)
+    monkeypatch.setattr(runtime, "_reset_video", lambda video: None)
+    installed = []
+    monkeypatch.setattr(
+        runtime, "_install_preview_callback",
+        lambda preview_fps=None, output_fps=None: installed.append((preview_fps, output_fps)),
+    )
+
+    runtime.apply_video(VideoConfig(fps=60))
+
+    assert installed == [(None, 60)]
