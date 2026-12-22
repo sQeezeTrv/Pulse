@@ -189,3 +189,48 @@ def test_filter_enumeration_releases_handles_acquired_before_failure():
     assert released == [2]
     assert engine.sources == []
 
+def test_native_duplicate_item_removes_clone_when_attach_fails(monkeypatch):
+    pytest.importorskip("PySide6")
+    from pulse.engine import native_scenes
+
+    class FakeScene:
+        @staticmethod
+        def items():
+            return []
+
+    class FakeSource:
+        def __init__(self, engine, uuid):
+            self.engine = engine
+            self.uuid = uuid
+            self.name = "Duplicate"
+            self.removed = False
+
+        def duplicate(self, _name):
+            clone = FakeSource(self.engine, "clone-uuid")
+            self.engine.sources.append(clone)
+            return clone
+
+        def remove(self):
+            self.removed = True
+            self.engine.sources.remove(self)
+
+    class FakeEngine:
+        def __init__(self):
+            self.sources = []
+
+    class FakeItem:
+        pass
+
+    engine = FakeEngine()
+    original = FakeSource(engine, "original-uuid")
+    ref = SimpleNamespace(is_scene=False, source=original, item=FakeItem())
+    collection = native_scenes.NativeSceneCollection(engine, (1920, 1080))
+    collection._scenes = {"Scene": FakeScene()}
+    collection._current = "Scene"
+    monkeypatch.setattr(native_scenes, "unique_name", lambda name, _extra: name)
+    monkeypatch.setattr(collection, "_attach", lambda _scene, _source: None)
+
+    assert collection.duplicate_item(ref) is None
+    assert engine.sources == []
+    assert collection._sources == {}
+
