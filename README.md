@@ -27,8 +27,8 @@ muxer'ы, RTMP и измерение уровня звука — всё это �
 ```bash
 sudo pacman -S --needed obs-studio
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -m pulse        # или: pip install -e . && pulse
+pip install -r requirements.txt  # включает сборку нативного preview bridge
+python -m pulse
 ```
 
 Нужен установленный системный OBS Studio (из него берутся `libobs` и плагины). Версия `pylibobs` должна совпадать
