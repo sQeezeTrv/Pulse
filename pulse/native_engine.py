@@ -295,6 +295,32 @@ class NativeSource:
             "uuid": uuid.value.decode("utf-8", errors="replace"),
         }
 
+    @property
+    def audio_state(self) -> dict[str, Any]:
+        muted = ctypes.c_int()
+        monitoring = ctypes.c_int()
+        mixers = ctypes.c_uint32()
+        volume = ctypes.c_float()
+        self._engine._check(self._engine._lib.pulse_engine_source_get_audio_state(
+            self._require(), ctypes.byref(muted), ctypes.byref(monitoring),
+            ctypes.byref(mixers), ctypes.byref(volume),
+        ))
+        return {
+            "muted": bool(muted.value),
+            "monitoring": bool(monitoring.value),
+            "mixers": mixers.value,
+            "volume": volume.value,
+        }
+
+    @property
+    def dimensions(self) -> tuple[int, int]:
+        width = ctypes.c_uint32()
+        height = ctypes.c_uint32()
+        self._engine._check(self._engine._lib.pulse_engine_source_get_dimensions(
+            self._require(), ctypes.byref(width), ctypes.byref(height)
+        ))
+        return width.value, height.value
+
     def set_muted(self, muted: bool) -> None:
         self._engine._check(self._engine._lib.pulse_engine_source_set_muted(
             self._require(), int(muted)
@@ -786,6 +812,15 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p
         ]
         lib.pulse_engine_set_audio_channel.restype = ctypes.c_int
+        lib.pulse_engine_source_get_audio_state.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_float),
+        ]
+        lib.pulse_engine_source_get_audio_state.restype = ctypes.c_int
+        lib.pulse_engine_source_get_dimensions.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_source_get_dimensions.restype = ctypes.c_int
         for function in (
             "pulse_engine_source_set_muted", "pulse_engine_source_set_monitoring",
         ):
