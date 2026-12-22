@@ -314,7 +314,12 @@ class NativeSceneCollection(QObject):
                     continue
                 uuid = metadata["uuid"]
                 if uuid not in self._sources:
-                    self._sources[uuid] = scene.item_source(metadata["id"])
+                    source = next(
+                        (candidate for candidate in self.engine.sources
+                         if candidate._pointer and candidate.uuid == uuid),
+                        None,
+                    )
+                    self._sources[uuid] = source or scene.item_source(metadata["id"])
 
     def _used_uuids(self) -> set[str]:
         used: set[str] = set()
@@ -330,6 +335,15 @@ class NativeSceneCollection(QObject):
                 source.remove()
             except Exception:
                 log.debug("Не удалось удалить неиспользуемый источник", exc_info=True)
+
+        used_scenes = {
+            item["uuid"]
+            for scene in self._scenes.values()
+            for item in scene.items()
+            if item["type_id"] == "scene"
+        }
+        for uuid in [key for key in self._scene_sources if key not in used_scenes]:
+            self._scene_sources.pop(uuid).release()
 
     def create_scene(self, name: str | None = None) -> str:
         name = unique_name(name or DEFAULT_SCENE_NAME, set(self._scenes))
