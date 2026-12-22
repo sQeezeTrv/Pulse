@@ -2657,9 +2657,11 @@ pulse_engine_result_t pulse_engine_source_click_property_button(
     obs_property_t *property;
     bool clicked;
 
-    if (source == NULL || source->ptr == NULL || property_name == NULL ||
-        property_name[0] == '\0' || out_clicked == NULL)
+    if (out_clicked == NULL || source == NULL || source->ptr == NULL ||
+        property_name == NULL || property_name[0] == '\0')
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    *out_clicked = 0;
 
     properties = obs_source_properties(source->ptr);
     if (properties == NULL)
