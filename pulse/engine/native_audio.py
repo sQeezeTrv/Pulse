@@ -7,10 +7,9 @@ from typing import Any
 
 from PySide6.QtCore import QTimer
 
-from pulse.engine.audio import (
-    AudioEntry, AudioManager, CHANNEL_DESKTOP, CHANNEL_MIC,
-    DESKTOP_NAME, DESKTOP_TYPE, MIC_NAME, MIC_TYPE, SILENCE_DB, TRACK_COUNT,
-    _db,
+from pulse.engine.audio_base import (
+    AudioEntry, AudioManagerBase, CHANNEL_DESKTOP, CHANNEL_MIC,
+    DESKTOP_NAME, DESKTOP_TYPE, MIC_NAME, MIC_TYPE, SILENCE_DB, TRACK_COUNT, _db,
 )
 from pulse.engine.catalog import output_flags, source_has_audio
 from pulse.config import AudioConfig
@@ -20,7 +19,7 @@ from pulse.native_engine import NativeEngine, NativeSource
 log = logging.getLogger(__name__)
 
 
-class NativeAudioManager(AudioManager):
+class NativeAudioManager(AudioManagerBase):
     def __init__(self, scenes, config: AudioConfig, engine: NativeEngine, parent=None):
         self.engine = engine
         super().__init__(scenes, config, parent)
