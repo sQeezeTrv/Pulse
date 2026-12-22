@@ -779,6 +779,165 @@ pulse_engine_result_t pulse_engine_input_type_get(
     return PULSE_ENGINE_OK;
 }
 
+static bool keep_collection_source(void *param, obs_source_t *source)
+{
+    (void)param;
+    return obs_source_get_type(source) != OBS_SOURCE_TYPE_TRANSITION;
+}
+
+typedef struct source_load_context {
+    pulse_engine_t *engine;
+    bool allocation_failed;
+} source_load_context_t;
+
+static void register_loaded_source(void *param, obs_source_t *source)
+{
+    source_load_context_t *context = param;
+    const char *id = obs_source_get_id(source);
+
+    if (context->allocation_failed || id == NULL ||
+        obs_source_get_type(source) == OBS_SOURCE_TYPE_TRANSITION ||
+        strcmp(id, "group") == 0)
+        return;
+
+    if (strcmp(id, "scene") == 0) {
+        obs_scene_t *raw_scene = obs_scene_from_source(source);
+        obs_scene_t *scene_ref;
+        pulse_scene_t *handle;
+        if (raw_scene == NULL) {
+            context->allocation_failed = true;
+            return;
+        }
+        scene_ref = obs_scene_get_ref(raw_scene);
+        handle = calloc(1, sizeof(*handle));
+        if (scene_ref == NULL || handle == NULL) {
+            if (scene_ref != NULL)
+                obs_scene_release(scene_ref);
+            free(handle);
+            context->allocation_failed = true;
+            return;
+        }
+        handle->owner = context->engine;
+        handle->ptr = scene_ref;
+        handle->next = context->engine->scenes;
+        context->engine->scenes = handle;
+    } else {
+        obs_source_t *source_ref = obs_source_get_ref(source);
+        pulse_source_t *handle = calloc(1, sizeof(*handle));
+        if (source_ref == NULL || handle == NULL) {
+            if (source_ref != NULL)
+                obs_source_release(source_ref);
+            free(handle);
+            context->allocation_failed = true;
+            return;
+        }
+        handle->owner = context->engine;
+        handle->ptr = source_ref;
+        handle->next = context->engine->sources;
+        context->engine->sources = handle;
+    }
+}
+
+pulse_engine_result_t pulse_engine_save_sources_json(
+    pulse_engine_t *engine, char *buffer, size_t capacity)
+{
+    obs_data_array_t *array;
+    obs_data_t *root;
+    const char *json;
+    bool copied;
+
+    if (engine == NULL || buffer == NULL || capacity == 0)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+
+    array = obs_save_sources_filtered(keep_collection_source, NULL);
+    if (array == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    root = obs_data_create();
+    if (root == NULL) {
+        obs_data_array_release(array);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    obs_data_set_array(root, "sources", array);
+    json = obs_data_get_json(root);
+    copied = copy_text(json, buffer, capacity);
+    obs_data_release(root);
+    obs_data_array_release(array);
+    return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+}
+
+pulse_engine_result_t pulse_engine_load_sources_json(
+    pulse_engine_t *engine, const char *json,
+    uint32_t *out_scene_count, uint32_t *out_source_count)
+{
+    obs_data_t *root;
+    obs_data_array_t *array;
+    source_load_context_t context;
+    uint32_t scene_count = 0;
+    uint32_t source_count = 0;
+    pulse_scene_t *scene;
+    pulse_source_t *source;
+
+    if (engine == NULL || json == NULL || out_scene_count == NULL || out_source_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    if (engine->scenes != NULL || engine->sources != NULL)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    root = obs_data_create_from_json(json);
+    if (root == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    array = obs_data_get_array(root, "sources");
+    obs_data_release(root);
+    if (array == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    context.engine = engine;
+    context.allocation_failed = false;
+    obs_load_sources(array, register_loaded_source, &context);
+    obs_data_array_release(array);
+
+    if (context.allocation_failed) {
+        release_all_objects(engine);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+
+    for (scene = engine->scenes; scene != NULL; scene = scene->next)
+        ++scene_count;
+    for (source = engine->sources; source != NULL; source = source->next)
+        ++source_count;
+    *out_scene_count = scene_count;
+    *out_source_count = source_count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_clear_sources(pulse_engine_t *engine)
+{
+    pulse_scene_t *scene;
+    pulse_source_t *source;
+    uint32_t channel;
+
+    if (engine == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+
+    for (channel = 0; channel < 64u; ++channel)
+        obs_set_output_source(channel, NULL);
+
+    for (scene = engine->scenes; scene != NULL; scene = scene->next)
+        if (scene->ptr != NULL)
+            obs_source_remove(obs_scene_get_source(scene->ptr));
+    for (source = engine->sources; source != NULL; source = source->next)
+        if (source->ptr != NULL)
+            obs_source_remove(source->ptr);
+
+    release_all_objects(engine);
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_scene_set_name(
     pulse_scene_t *scene, const char *name)
 {
