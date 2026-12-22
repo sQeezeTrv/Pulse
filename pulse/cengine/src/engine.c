@@ -1208,6 +1208,7 @@ pulse_engine_result_t pulse_engine_scene_duplicate(
         return PULSE_ENGINE_ERROR_STARTUP_FAILED;
     handle = calloc(1, sizeof(*handle));
     if (handle == NULL) {
+        obs_source_remove(obs_scene_get_source(duplicate));
         obs_scene_release(duplicate);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
@@ -2302,6 +2303,7 @@ pulse_engine_result_t pulse_engine_scene_create(
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     handle = calloc(1, sizeof(*handle));
     if (handle == NULL) {
+        obs_source_remove(obs_scene_get_source(scene));
         obs_scene_release(scene);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
@@ -2440,6 +2442,7 @@ pulse_engine_result_t pulse_engine_source_create(
 
     handle = calloc(1, sizeof(*handle));
     if (handle == NULL) {
+        obs_source_remove(source);
         obs_source_release(source);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
