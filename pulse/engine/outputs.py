@@ -85,15 +85,15 @@ def rate_controls(encoder_id: str) -> list[str]:
     return ["CBR", "VBR", "CQP"]
 
 
-def resolve_video_encoder(encoder_id: str) -> str:
-    """Resolve automatic selection to an available H.264 encoder."""
+def video_encoder_candidates(encoder_id: str) -> list[str]:
+    """Return ordered available H.264 choices for automatic mode."""
     if encoder_id != "auto":
-        return encoder_id
+        return [encoder_id]
 
     available = {name for name, _label in list_encoders(video=True)}
     # RTMP services commonly require H.264. Never select an arbitrary video
     # encoder here: the first registered encoder could be HEVC or AV1.
-    candidates = (
+    priority = (
         "obs_nvenc_h264_tex",
         "ffmpeg_nvenc",
         "h264_texture_amf",
@@ -103,11 +103,15 @@ def resolve_video_encoder(encoder_id: str) -> str:
         "obs_x264",
         "ffmpeg_openh264",
     )
-    for candidate in candidates:
-        if candidate in available:
-            log.info("Автоматически выбран H.264-кодировщик: %s", candidate)
-            return candidate
-    raise RuntimeError("libobs не обнаружил доступного H.264-кодировщика для RTMP.")
+    candidates = [candidate for candidate in priority if candidate in available]
+    if not candidates:
+        raise RuntimeError("libobs не обнаружил доступного H.264-кодировщика для RTMP.")
+    return candidates
+
+
+def resolve_video_encoder(encoder_id: str) -> str:
+    """Resolve automatic selection to the preferred available H.264 encoder."""
+    return video_encoder_candidates(encoder_id)[0]
 
 
 def video_encoder_settings(encoder_id: str, cfg: EncoderConfig) -> dict:
@@ -286,24 +290,23 @@ class OutputManager(QObject):
 
     @staticmethod
     def _make_encoders(cfg: EncoderConfig, label: str) -> tuple[VideoEncoder, AudioEncoder]:
-        encoder_id = resolve_video_encoder(cfg.video_encoder)
-        try:
-            venc = VideoEncoder.create(
-                encoder_id, f"Pulse: видео ({label})",
-                video_encoder_settings(encoder_id, cfg),
-            )
-        except Exception:
-            # A registered NVENC encoder can still fail to initialize at runtime.
-            # In automatic mode, fall back to software H.264 if it is available.
-            available = {name for name, _label in list_encoders(video=True)}
-            if cfg.video_encoder != "auto" or encoder_id == "obs_x264" or "obs_x264" not in available:
-                raise
-            log.exception("Аппаратный кодировщик %s не запустился; пробуем x264", encoder_id)
-            encoder_id = "obs_x264"
-            venc = VideoEncoder.create(
-                encoder_id, f"Pulse: видео ({label})",
-                video_encoder_settings(encoder_id, cfg),
-            )
+        candidates = video_encoder_candidates(cfg.video_encoder)
+        venc = None
+        encoder_id = ""
+        for index, candidate in enumerate(candidates):
+            try:
+                venc = VideoEncoder.create(
+                    candidate, f"Pulse: видео ({label})",
+                    video_encoder_settings(candidate, cfg),
+                )
+                encoder_id = candidate
+                break
+            except Exception:
+                if index + 1 == len(candidates):
+                    raise
+                log.exception("Кодировщик %s не запустился; пробуем следующий H.264 вариант", candidate)
+        if venc is None:
+            raise RuntimeError("Не удалось создать видеокодировщик H.264.")
         log.info("Видеокодировщик для %s: %s", label, encoder_id)
         try:
             aenc = AudioEncoder.create(cfg.audio_encoder, f"Pulse: звук ({label})",
