@@ -1,8 +1,9 @@
 # Pulse Studio
 
-Студия захвата и трансляции в духе OBS Studio: интерфейс на PySide6, ядро — настоящий **libobs** через `pylibobs`.
-Pulse не переписывает ничего, что уже умеет libobs: захват, композитинг сцен, переходы, фильтры, кодировщики,
-muxer'ы, RTMP и измерение уровня звука — всё это работает внутри libobs.
+Студия захвата и трансляции в духе OBS Studio: интерфейс на PySide6, оба backend используют настоящий **libobs**.
+Python backend работает через `pylibobs`; Native backend использует нативный **Pulse VideoEngine** на C и не импортирует `pylibobs`.
+Pulse не переписывает возможности libobs: захват, композитинг сцен, переходы, фильтры, кодировщики,
+muxer'ы, RTMP и измерение уровня звука выполняются внутри libobs.
 
 ## Возможности
 
@@ -27,13 +28,18 @@ muxer'ы, RTMP и измерение уровня звука — всё это �
 ```bash
 sudo pacman -S --needed obs-studio
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt  # включает сборку нативного preview bridge
+pip install -r requirements.txt  # Python backend (pylibobs)
 python -m pulse
 ```
 
-Нужен установленный системный OBS Studio (из него берутся `libobs` и плагины). Версия `pylibobs` должна совпадать
-с мажорной версией libobs (проверено с libobs 33.0.3 и pylibobs 33.0.3). Если библиотека лежит в нестандартном месте:
-`LIBOBS_PATH=/путь/к/libobs.so.0 python -m pulse`.
+Нужен установленный системный OBS Studio (из него берутся `libobs` и плагины). Для Python backend версия
+`pylibobs` должна совпадать с мажорной версией libobs (проверено с libobs 33.0.3 и pylibobs 33.0.3).
+Если библиотека лежит в нестандартном месте: `LIBOBS_PATH=/путь/к/libobs.so.0 python -m pulse`.
+
+**Нативный backend:** установите зависимости без pylibobs через `pip install -r requirements-native.txt`,
+соберите `pulse/cengine` через CMake и запустите с `PULSE_ENGINE_BACKEND=native`.
+Для Python backend используйте `requirements.txt` или extra `pip install -e '.[legacy]'`.
+Переключатель backend читается при создании Studio.
 
 Другие дистрибутивы: `apt install obs-studio` / `dnf install obs-studio`.
 
@@ -44,11 +50,17 @@ pulse/
   bootstrap.py        поиск системного libobs (выполняется до импорта pylibobs)
   config.py           настройки: dataclass'ы, валидация, атомарная запись
   paths.py            каталоги приложения (platformdirs)
-  engine/             всё, что обращается к libobs
-    runtime.py        запуск libobs, видео/аудио, кадры предпросмотра, статистика
-    scenes.py         модель сцен, элементов, переходов, (де)сериализация
-    audio.py          микшер: глобальные входы, volmeter и fader libobs
-    outputs.py        запись и трансляция (encoders, muxer, RTMP-сервис)
+  cengine/            нативный C API Pulse VideoEngine, сборка через CMake
+  engine/             backend-адаптеры и общие модели
+    runtime.py        Python runtime через pylibobs
+    native_runtime.py runtime на C Engine
+    scenes.py         модель сцен Python backend
+    native_scenes.py  модель сцен Native backend
+    audio_base.py     общий Qt-контракт микшера без pylibobs
+    audio.py          Python-аудиоадаптер
+    native_audio.py   C Engine-аудиоадаптер
+    outputs.py        общий контракт записи/трансляции и Python backend
+    native_outputs.py C Engine-адаптер записи/трансляции
     catalog.py        каталог типов источников/фильтров/переходов
     studio.py         фасад: связывает части, коллекции сцен, применение настроек
   ui/                 интерфейс на PySide6
@@ -79,4 +91,4 @@ pytest
   и сервисов, кроме RTMP/RTMPS (WHIP, SRT).
 - Глобальные горячие клавиши недоступны (в Wayland их нет по соображениям безопасности): сочетания работают в активном окне.
 - Частота дискретизации и число аудиоканалов применяются после перезапуска; разрешение и FPS нельзя менять во время записи/трансляции.
-- Предпросмотр копирует кадры в Python через `pylibobs`, поэтому при 4K и 60 FPS нагрузка на CPU заметно выше, чем в OBS.
+- Python backend передаёт кадры через `pylibobs`; Native backend использует отдельный C preview bridge с ограниченным буфером последних кадров. Реальную нагрузку и устойчивость обоих вариантов нужно сравнивать на целевой системе.
