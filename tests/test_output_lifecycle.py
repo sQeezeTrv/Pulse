@@ -172,7 +172,7 @@ def test_auto_encoder_fails_clearly_when_no_video_encoder_exists(monkeypatch):
 
     monkeypatch.setattr(outputs, "list_encoders", lambda video: [])
 
-    with pytest.raises(RuntimeError, match="не обнаружил доступных видеокодировщиков"):
+    with pytest.raises(RuntimeError, match="не обнаружил доступного H.264-кодировщика"):
         outputs.resolve_video_encoder("auto")
 
 
@@ -208,3 +208,16 @@ def test_auto_encoder_falls_back_when_nvenc_initialization_fails(monkeypatch):
     assert attempts == ["obs_nvenc_h264_tex", "obs_x264"]
     assert isinstance(video, FakeVideoEncoder)
     assert isinstance(audio, FakeAudioEncoder)
+
+
+
+def test_auto_encoder_does_not_choose_hevc_or_av1(monkeypatch):
+    import pulse.engine.outputs as outputs
+
+    monkeypatch.setattr(outputs, "list_encoders", lambda video: [
+        ("obs_nvenc_av1_tex", "NVIDIA AV1"),
+        ("obs_nvenc_hevc_tex", "NVIDIA HEVC"),
+    ])
+
+    with pytest.raises(RuntimeError, match="H.264-кодировщика"):
+        outputs.resolve_video_encoder("auto")
