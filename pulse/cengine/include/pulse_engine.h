@@ -2,12 +2,13 @@
 #define PULSE_ENGINE_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define PULSE_ENGINE_ABI_VERSION 1u
+#define PULSE_ENGINE_ABI_VERSION 2u
 
 #if defined(_WIN32)
 #  if defined(PULSE_ENGINE_BUILD)
@@ -28,7 +29,10 @@ typedef enum pulse_engine_result {
     PULSE_ENGINE_ERROR_ALREADY_INITIALIZED = 3,
     PULSE_ENGINE_ERROR_STARTUP_FAILED = 4,
     PULSE_ENGINE_ERROR_NOT_STARTED = 5,
-    PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL = 6
+    PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL = 6,
+    PULSE_ENGINE_ERROR_VIDEO_INIT_FAILED = 7,
+    PULSE_ENGINE_ERROR_AUDIO_INIT_FAILED = 8,
+    PULSE_ENGINE_ERROR_INVALID_STATE = 9
 } pulse_engine_result_t;
 
 typedef enum pulse_engine_state {
@@ -36,6 +40,53 @@ typedef enum pulse_engine_state {
     PULSE_ENGINE_STATE_STARTED = 1,
     PULSE_ENGINE_STATE_STOPPED = 2
 } pulse_engine_state_t;
+
+typedef enum pulse_engine_scale_type {
+    PULSE_ENGINE_SCALE_DISABLE = 0,
+    PULSE_ENGINE_SCALE_POINT = 1,
+    PULSE_ENGINE_SCALE_BICUBIC = 2,
+    PULSE_ENGINE_SCALE_BILINEAR = 3,
+    PULSE_ENGINE_SCALE_LANCZOS = 4,
+    PULSE_ENGINE_SCALE_AREA = 5
+} pulse_engine_scale_type_t;
+
+typedef enum pulse_engine_speakers {
+    PULSE_ENGINE_SPEAKERS_MONO = 1,
+    PULSE_ENGINE_SPEAKERS_STEREO = 2
+} pulse_engine_speakers_t;
+
+typedef enum pulse_engine_nix_platform {
+    PULSE_ENGINE_NIX_PLATFORM_UNCHANGED = -1,
+    PULSE_ENGINE_NIX_PLATFORM_INVALID = 0,
+    PULSE_ENGINE_NIX_PLATFORM_X11_EGL = 1,
+    PULSE_ENGINE_NIX_PLATFORM_WAYLAND = 2
+} pulse_engine_nix_platform_t;
+
+/*
+ * First native media configuration. NV12 is currently the only supported
+ * output format because it matches the existing Pulse runtime.
+ *
+ * graphics_module must name an installed libobs graphics module, normally
+ * "libobs-opengl" on Linux. The engine keeps its copy alive until shutdown
+ * because libobs may retain the pointer supplied in obs_video_info.
+ *
+ * nix_platform is PULSE_ENGINE_NIX_PLATFORM_UNCHANGED on non-Unix hosts or
+ * when the host does not need to override libobs platform detection.
+ */
+typedef struct pulse_engine_media_config {
+    uint32_t struct_size;
+    const char *graphics_module;
+    uint32_t base_width;
+    uint32_t base_height;
+    uint32_t output_width;
+    uint32_t output_height;
+    uint32_t fps_num;
+    uint32_t fps_den;
+    uint32_t sample_rate;
+    pulse_engine_scale_type_t scale_type;
+    pulse_engine_speakers_t speakers;
+    pulse_engine_nix_platform_t nix_platform;
+} pulse_engine_media_config_t;
 
 /*
  * Creates a Pulse engine handle. This does not initialize libobs.
@@ -49,6 +100,17 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_create(
 
 /* Initializes the process-global libobs context. Calls must be serialized. */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_start(pulse_engine_t *engine);
+
+/*
+ * Initializes libobs video and audio using Pulse settings. This is a
+ * one-shot operation for a started engine. On failure, the partially
+ * initialized libobs context is shut down and the engine becomes stopped.
+ * OBS modules are loaded by a later startup stage.
+ */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_configure_media(
+    pulse_engine_t *engine,
+    const pulse_engine_media_config_t *config
+);
 
 /* Shuts down libobs if this handle successfully started it. */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine);
