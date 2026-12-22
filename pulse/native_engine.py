@@ -366,6 +366,14 @@ class NativeSource:
             self._require(), filter_source._require(), index
         ))
 
+    def clear(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_scene_clear(self._require()))
+
+    def remove(self) -> None:
+        if self._pointer:
+            self._engine._check(self._engine._lib.pulse_engine_scene_remove(self._pointer))
+            self._pointer = None
+
     def rename(self, name: str) -> None:
         self._engine._check(self._engine._lib.pulse_engine_source_set_name(
             self._require(), name.encode("utf-8")
@@ -384,6 +392,11 @@ class NativeSource:
                 self._engine._check(result)
             capacity *= 2
         raise RuntimeError("Настройки источника превышают допустимый размер 16 MiB.")
+
+    def remove(self) -> None:
+        if self._pointer:
+            self._engine._check(self._engine._lib.pulse_engine_source_remove(self._pointer))
+            self._pointer = None
 
     def release(self) -> None:
         if self._pointer:
@@ -669,6 +682,10 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
         ]
         lib.pulse_engine_scene_create.restype = ctypes.c_int
+        lib.pulse_engine_scene_remove.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_remove.restype = ctypes.c_int
+        lib.pulse_engine_scene_clear.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_scene_clear.restype = ctypes.c_int
         lib.pulse_engine_scene_release.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_scene_get_name.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
@@ -680,6 +697,8 @@ class NativeEngine:
         ]
         lib.pulse_engine_source_create.restype = ctypes.c_int
         lib.pulse_engine_source_release.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_source_remove.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_source_remove.restype = ctypes.c_int
         lib.pulse_engine_scene_set_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         lib.pulse_engine_scene_set_name.restype = ctypes.c_int
         lib.pulse_engine_scene_duplicate.argtypes = [
