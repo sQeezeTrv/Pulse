@@ -349,7 +349,10 @@ class SceneCollection(QObject):
             self.error.emit(f"Не удалось создать источник: {exc}")
             return None
         self._register(source)
-        return self._attach(scene, source)
+        ref = self._attach(scene, source)
+        if ref is None:
+            self._collect_unused_sources()
+        return ref
 
     def add_existing(self, uuid: str) -> ItemRef | None:
         scene = self.current_scene_obj()
@@ -477,9 +480,11 @@ class SceneCollection(QObject):
             return None
         self._register(clone)
         new_ref = self._attach(scene, clone)
-        if new_ref is not None:
-            new_ref.item.set_transform(ref.item.get_transform())
-            self.transform_changed.emit()
+        if new_ref is None:
+            self._collect_unused_sources()
+            return None
+        new_ref.item.set_transform(ref.item.get_transform())
+        self.transform_changed.emit()
         return new_ref
 
     # ==================================================================
