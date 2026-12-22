@@ -111,6 +111,12 @@ class OutputStats:
     total_frames: int = 0
     congestion: float = 0.0
 
+    @property
+    def dropped_percent(self) -> float:
+        if self.total_frames <= 0:
+            return 0.0
+        return self.dropped * 100.0 / self.total_frames
+
 
 @dataclass(eq=False)
 class _Job:
