@@ -937,8 +937,13 @@ class NativeEngine:
             elif result not in (0, 10):
                 self._check(result)
             self._started = True
+            if not self.input_types():
+                raise RuntimeError(
+                    "libobs не обнаружил ни одного доступного типа источника после загрузки модулей."
+                )
             return self.module_summary
         except Exception:
+            self._started = False
             self._lib.pulse_engine_destroy(self._handle)
             self._handle = ctypes.c_void_p()
             raise
