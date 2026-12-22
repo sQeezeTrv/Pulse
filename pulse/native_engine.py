@@ -561,7 +561,8 @@ class NativeEngine:
         self.outputs: list[NativeOutput] = []
         self.encoders: list[NativeEncoder] = []
         self.services: list[NativeService] = []
-        self.module_summary: dict[str, int] = {}\n        self._media_options: dict[str, Any] = {}
+        self.module_summary: dict[str, int] = {}
+        self._media_options: dict[str, Any] = {}
 
     def _configure_abi(self) -> None:
         lib = self._lib
