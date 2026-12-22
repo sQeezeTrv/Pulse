@@ -845,7 +845,7 @@ class NativeEngine:
         ]
         lib.pulse_engine_reset_audio.restype = ctypes.c_int
         lib.pulse_engine_add_raw_video_callback.argtypes = [
-            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32,
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
             ctypes.c_uint32, _RawVideoCallback, ctypes.c_void_p,
         ]
         lib.pulse_engine_add_raw_video_callback.restype = ctypes.c_int
@@ -1431,13 +1431,13 @@ class NativeEngine:
         return buffer.value.decode("utf-8", errors="replace")
 
     def add_raw_video_callback(
-        self, width: int, height: int, format: int, frame_rate_divisor: int,
+        self, width: int, height: int, frame_rate_divisor: int,
         callback: _RawVideoCallback, param: int,
     ) -> None:
         if not self.started:
             raise RuntimeError("C Engine не запущен.")
         self._check(self._lib.pulse_engine_add_raw_video_callback(
-            self._handle, width, height, format, frame_rate_divisor,
+            self._handle, width, height, frame_rate_divisor,
             callback, ctypes.c_void_p(param),
         ))
 
