@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("pylibobs")
 pytest.importorskip("PySide6")
 
-from pulse.engine.outputs import OutputManager, _Job, STATE_IDLE
+from pulse.engine.outputs import (\n    OutputManager, _Job, STATE_IDLE, STATE_STOPPING, STOP_TIMEOUT_SECONDS,\n)
 
 
 class FakeResource:
@@ -83,3 +83,20 @@ def test_release_objects_does_not_release_same_object_twice():
     OutputManager._release_objects(resource, resource, None)
 
     assert resource.release_count == 1
+
+
+def test_stop_timeout_force_stops_and_finishes_job():
+    manager = OutputManager(None)
+    output = FakeOutput()
+    job = make_job(output)
+    job.state = STATE_STOPPING
+    job.stop_requested_at = __import__("time").monotonic() - STOP_TIMEOUT_SECONDS - 1
+    manager._jobs["stream"] = job
+
+    manager.tick()
+
+    assert manager.state("stream") == STATE_IDLE
+    assert output.force_stop_count == 1
+    assert output.release_count == 1
+    assert job.video_encoder.release_count == 1
+    assert job.audio_encoder.release_count == 1
