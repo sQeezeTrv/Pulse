@@ -6,7 +6,7 @@
  * A future ABI revision can add an internal mutex/event dispatcher.
  */
 
-char * copy_string(const char *value)
+char *copy_string(const char *value)
 {
     size_t length;
     char *copy;
@@ -22,7 +22,7 @@ char * copy_string(const char *value)
     return copy;
 }
 
-char * copy_module_binary_path(const char *value)
+char *copy_module_binary_path(const char *value)
 {
     char *copy = copy_string(value);
 
@@ -58,42 +58,15 @@ bool is_qt_frontend_module(const char *name)
     return false;
 }
 
-struct pulse_audio_meter {
-    pulse_engine_t *owner;
-    obs_volmeter_t *ptr;
-    obs_volmeter_updated_t callback;
-    atomic_flag lock;
-    float magnitude[MAX_AUDIO_CHANNELS];
-    float peak[MAX_AUDIO_CHANNELS];
-    float input_peak[MAX_AUDIO_CHANNELS];
-    uint32_t channels;
-    struct pulse_audio_meter *next;
-};
+;
 
-struct pulse_audio_fader {
-    pulse_engine_t *owner;
-    obs_fader_t *ptr;
-    struct pulse_audio_fader *next;
-};
+;
 
-struct pulse_output {
-    pulse_engine_t *owner;
-    obs_output_t *ptr;
-    struct pulse_output *next;
-};
+;
 
-struct pulse_encoder {
-    pulse_engine_t *owner;
-    obs_encoder_t *ptr;
-    pulse_engine_encoder_kind_t kind;
-    struct pulse_encoder *next;
-};
+;
 
-struct pulse_service {
-    pulse_engine_t *owner;
-    obs_service_t *ptr;
-    struct pulse_service *next;
-};
+;
 
 void meter_updated(
     void *param, const float magnitude[MAX_AUDIO_CHANNELS],
