@@ -8,8 +8,9 @@ import pulse.engine.scenes as scenes_module
 
 
 class FakeSource:
-    def __init__(self, uuid="source-1"):
+    def __init__(self, uuid="source-1", name="Test"):
         self.uuid = uuid
+        self.name = name
         self.released = False
 
     def release(self):
@@ -50,7 +51,7 @@ def test_add_source_releases_source_when_attach_fails(monkeypatch):
 def test_duplicate_item_releases_clone_when_attach_fails(monkeypatch):
     collection = make_collection()
     clone = FakeSource("clone-1")
-    original_source = FakeSource("original-1")
+    original_source = FakeSource("original-1", "Original")
 
     class FakeItem:
         def get_transform(self):
