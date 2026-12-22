@@ -1,6 +1,7 @@
 #include "pulse_engine.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int fail(const char *step, pulse_engine_result_t result)
 {
@@ -13,6 +14,7 @@ int main(void)
     pulse_engine_t *first = NULL;
     pulse_engine_t *second = NULL;
     pulse_engine_result_t result;
+    pulse_engine_media_config_t media;
     char version[64];
 
     result = pulse_engine_create("ru-RU", NULL, &first);
@@ -25,11 +27,29 @@ int main(void)
         return fail("create second", result);
     }
 
+    memset(&media, 0, sizeof(media));
+    media.struct_size = (uint32_t)sizeof(media);
+
+    result = pulse_engine_configure_media(first, &media);
+    if (result != PULSE_ENGINE_ERROR_NOT_STARTED) {
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("reject media setup before startup", result);
+    }
+
     result = pulse_engine_start(first);
     if (result != PULSE_ENGINE_OK) {
         pulse_engine_destroy(second);
         pulse_engine_destroy(first);
         return fail("start first", result);
+    }
+
+    /* An incomplete configuration must be rejected without tearing down libobs. */
+    result = pulse_engine_configure_media(first, &media);
+    if (result != PULSE_ENGINE_ERROR_INVALID_ARGUMENT) {
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("reject incomplete media config", result);
     }
 
     result = pulse_engine_start(second);
