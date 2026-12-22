@@ -37,11 +37,26 @@ int main(void)
         return fail("reject media setup before startup", result);
     }
 
+    result = pulse_engine_load_modules(first, NULL, 0, NULL);
+    if (result != PULSE_ENGINE_ERROR_NOT_STARTED) {
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("reject module loading before startup", result);
+    }
+
     result = pulse_engine_start(first);
     if (result != PULSE_ENGINE_OK) {
         pulse_engine_destroy(second);
         pulse_engine_destroy(first);
         return fail("start first", result);
+    }
+
+    /* Media setup must precede plugin loading. */
+    result = pulse_engine_load_modules(first, NULL, 0, NULL);
+    if (result != PULSE_ENGINE_ERROR_INVALID_STATE) {
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("reject module loading before media setup", result);
     }
 
     /* An incomplete configuration must be rejected without tearing down libobs. */
