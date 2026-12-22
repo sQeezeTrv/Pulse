@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PULSE_ENGINE_ABI_VERSION 2u
+#define PULSE_ENGINE_ABI_VERSION 3u
 
 #if defined(_WIN32)
 #  if defined(PULSE_ENGINE_BUILD)
@@ -32,7 +32,8 @@ typedef enum pulse_engine_result {
     PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL = 6,
     PULSE_ENGINE_ERROR_VIDEO_INIT_FAILED = 7,
     PULSE_ENGINE_ERROR_AUDIO_INIT_FAILED = 8,
-    PULSE_ENGINE_ERROR_INVALID_STATE = 9
+    PULSE_ENGINE_ERROR_INVALID_STATE = 9,
+    PULSE_ENGINE_ERROR_MODULE_LOAD_FAILED = 10
 } pulse_engine_result_t;
 
 typedef enum pulse_engine_state {
@@ -89,6 +90,30 @@ typedef struct pulse_engine_media_config {
 } pulse_engine_media_config_t;
 
 /*
+ * A single OBS plugin discovered by the host/launcher.
+ *
+ * name is the exact key used by obs_get_module(). On most platforms this is
+ * the module filename without its extension. binary_path is the full path
+ * to the plugin binary. data_path may be NULL when the plugin has no data.
+ */
+typedef struct pulse_engine_module {
+    uint32_t struct_size;
+    const char *name;
+    const char *binary_path;
+    const char *data_path;
+} pulse_engine_module_t;
+
+/* Summary of one module-loading pass. All counters are counts, not booleans. */
+typedef struct pulse_engine_module_summary {
+    uint32_t struct_size;
+    uint32_t discovered;
+    uint32_t loaded;
+    uint32_t already_loaded;
+    uint32_t skipped;
+    uint32_t failed;
+} pulse_engine_module_summary_t;
+
+/*
  * Creates a Pulse engine handle. This does not initialize libobs.
  * A NULL locale selects "ru-RU". module_config_path may be NULL.
  */
@@ -105,11 +130,27 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_start(pulse_engine_t *engine
  * Initializes libobs video and audio using Pulse settings. This is a
  * one-shot operation for a started engine. On failure, the partially
  * initialized libobs context is shut down and the engine becomes stopped.
- * OBS modules are loaded by a later startup stage.
  */
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_configure_media(
     pulse_engine_t *engine,
     const pulse_engine_media_config_t *config
+);
+
+/*
+ * Loads the plugin binaries supplied by the host. Call only after media
+ * initialization. The engine opens and initializes each module, skips known
+ * Qt frontend-only plugins, then calls obs_post_load_modules().
+ *
+ * Individual plugin failures do not abort the pass: the summary is filled,
+ * the failure is logged by libobs, and MODULE_LOAD_FAILED is returned if any
+ * plugin failed. A zero module_count is valid and still completes the
+ * post-load notification.
+ */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_load_modules(
+    pulse_engine_t *engine,
+    const pulse_engine_module_t *modules,
+    uint32_t module_count,
+    pulse_engine_module_summary_t *summary
 );
 
 /* Shuts down libobs if this handle successfully started it. */
