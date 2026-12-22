@@ -353,6 +353,14 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_output_get_stats(
 
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_set_audio_channel(
     pulse_engine_t *engine, uint32_t channel, pulse_source_t *source);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_balance(
+    const pulse_source_t *source, float *out_balance);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_balance(
+    pulse_source_t *source, float balance);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_sync_offset(
+    const pulse_source_t *source, int64_t *out_offset_ns);
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_set_sync_offset(
+    pulse_source_t *source, int64_t offset_ns);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get_audio_state(
     const pulse_source_t *source, int *out_muted, int *out_monitoring,
     uint32_t *out_mixers, float *out_volume);
