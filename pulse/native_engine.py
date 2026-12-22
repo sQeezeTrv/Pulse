@@ -313,6 +313,17 @@ class NativeEngine:
         lib.pulse_engine_shutdown.restype = ctypes.c_int
         lib.pulse_engine_destroy.argtypes = [ctypes.c_void_p]
         lib.pulse_engine_destroy.restype = None
+        lib.pulse_engine_type_count.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_type_count.restype = ctypes.c_int
+        lib.pulse_engine_type_get.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32,
+            ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        lib.pulse_engine_type_get.restype = ctypes.c_int
         lib.pulse_engine_input_type_count.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
         ]
@@ -466,6 +477,36 @@ class NativeEngine:
             self._lib.pulse_engine_destroy(self._handle)
             self._handle = ctypes.c_void_p()
             raise
+
+    def catalog(self, category: str) -> list[dict[str, Any]]:
+        categories = {
+            "input": 0, "filter": 1, "transition": 2,
+            "output": 3, "encoder": 4, "service": 5,
+        }
+        if category not in categories:
+            raise ValueError(f"Неизвестная категория OBS: {category}")
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        native_category = categories[category]
+        count = ctypes.c_uint32()
+        self._check(self._lib.pulse_engine_type_count(
+            self._handle, native_category, ctypes.byref(count)
+        ))
+        result = []
+        for index in range(count.value):
+            type_id = ctypes.create_string_buffer(256)
+            display = ctypes.create_string_buffer(512)
+            flags = ctypes.c_uint32()
+            self._check(self._lib.pulse_engine_type_get(
+                self._handle, native_category, index,
+                type_id, len(type_id), display, len(display), ctypes.byref(flags),
+            ))
+            result.append({
+                "id": type_id.value.decode("utf-8", errors="replace"),
+                "name": display.value.decode("utf-8", errors="replace"),
+                "flags": flags.value,
+            })
+        return result
 
     def input_types(self) -> list[dict[str, Any]]:
         if not self._started:
