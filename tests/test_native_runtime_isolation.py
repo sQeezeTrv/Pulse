@@ -360,3 +360,14 @@ def test_native_scene_restore_clears_loaded_graph_when_model_rebuild_fails(monke
     assert collection._scene_sources == {}
     assert collection.current_scene is None
 
+def test_native_engine_rejects_incompatible_abi_version():
+    from pulse.native_engine import NativeEngine
+
+    engine = NativeEngine.__new__(NativeEngine)
+    engine._lib = SimpleNamespace(
+        pulse_engine_get_abi_version=lambda: 999
+    )
+
+    with pytest.raises(RuntimeError, match="Несовместимая версия.*ABI"):
+        engine._verify_abi_version()
+
