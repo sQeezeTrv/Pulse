@@ -379,6 +379,15 @@ class NativeSource:
             self._require(), name.encode("utf-8")
         ))
 
+    def duplicate(self, new_name: str) -> "NativeSource":
+        pointer = ctypes.c_void_p()
+        self._engine._check(self._engine._lib.pulse_engine_source_duplicate(
+            self._require(), new_name.encode("utf-8"), ctypes.byref(pointer)
+        ))
+        source = NativeSource(self._engine, pointer)
+        self._engine.sources.append(source)
+        return source
+
     def save_json(self) -> str:
         capacity = 4096
         while capacity <= 16 * 1024 * 1024:
@@ -710,6 +719,10 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int64)
         ]
         lib.pulse_engine_scene_add_scene.restype = ctypes.c_int
+        lib.pulse_engine_source_duplicate.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
+        ]
+        lib.pulse_engine_source_duplicate.restype = ctypes.c_int
         lib.pulse_engine_source_load_json.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)
         ]
