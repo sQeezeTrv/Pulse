@@ -49,3 +49,10 @@ def test_output_size_is_even_and_keeps_aspect():
     cfg.sanitize()
     width, height = cfg.video.output_size
     assert width % 2 == 0 and height % 2 == 0
+
+
+
+def test_new_streams_default_to_automatic_video_encoder():
+    cfg = AppConfig()
+    assert cfg.stream.encoder.video_encoder == "auto"
+    assert cfg.record.encoder.video_encoder == "obs_x264"
