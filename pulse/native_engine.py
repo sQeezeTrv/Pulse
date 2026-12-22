@@ -574,14 +574,6 @@ class NativeSource:
             self._require(), filter_source._require(), index
         ))
 
-    def clear(self) -> None:
-        self._engine._check(self._engine._lib.pulse_engine_scene_clear(self._require()))
-
-    def remove(self) -> None:
-        if self._pointer:
-            self._engine._check(self._engine._lib.pulse_engine_scene_remove(self._pointer))
-            self._pointer = None
-
     def rename(self, name: str) -> None:
         self._engine._check(self._engine._lib.pulse_engine_source_set_name(
             self._require(), name.encode("utf-8")
