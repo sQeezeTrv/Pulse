@@ -624,6 +624,12 @@ class NativeSource:
         if self._pointer:
             self._engine._lib.pulse_engine_source_release(self._pointer)
             self._pointer = None
+        # Do not retain dead wrappers after temporary references (e.g. filter
+        # list refreshes) are released.
+        try:
+            self._engine.sources.remove(self)
+        except ValueError:
+            pass
 
     def _require(self) -> ctypes.c_void_p:
         if not self._pointer or not self._engine.started:
