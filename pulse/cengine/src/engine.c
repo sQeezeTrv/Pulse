@@ -2017,6 +2017,67 @@ pulse_engine_result_t pulse_engine_scene_create(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_scene_remove(pulse_scene_t *scene)
+{
+    if (scene == NULL || scene->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_remove(obs_scene_get_source(scene->ptr));
+    pulse_engine_scene_release(scene);
+    return PULSE_ENGINE_OK;
+}
+
+typedef struct scene_item_array {
+    obs_sceneitem_t **items;
+    size_t count;
+    size_t capacity;
+    bool failed;
+} scene_item_array_t;
+
+static bool collect_scene_item(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
+{
+    scene_item_array_t *array = param;
+    obs_sceneitem_t **grown;
+    size_t capacity;
+    (void)scene;
+
+    if (array->count == array->capacity) {
+        capacity = array->capacity == 0 ? 8 : array->capacity * 2;
+        grown = realloc(array->items, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            array->failed = true;
+            return false;
+        }
+        array->items = grown;
+        array->capacity = capacity;
+    }
+    obs_sceneitem_addref(item);
+    array->items[array->count++] = item;
+    return true;
+}
+
+pulse_engine_result_t pulse_engine_scene_clear(pulse_scene_t *scene)
+{
+    scene_item_array_t array = {NULL, 0, 0, false};
+    size_t index;
+    if (scene == NULL || scene->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    obs_scene_enum_items(scene->ptr, collect_scene_item, &array);
+    if (array.failed) {
+        for (index = 0; index < array.count; ++index)
+            obs_sceneitem_release(array.items[index]);
+        free(array.items);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+
+    for (index = 0; index < array.count; ++index) {
+        obs_sceneitem_remove(array.items[index]);
+        obs_sceneitem_release(array.items[index]);
+    }
+    free(array.items);
+    return PULSE_ENGINE_OK;
+}
+
 void pulse_engine_scene_release(pulse_scene_t *scene)
 {
     if (scene == NULL)
@@ -2077,6 +2138,15 @@ pulse_engine_result_t pulse_engine_source_create(
     handle->next = engine->sources;
     engine->sources = handle;
     *out_source = handle;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_remove(pulse_source_t *source)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_remove(source->ptr);
+    pulse_engine_source_release(source);
     return PULSE_ENGINE_OK;
 }
 
