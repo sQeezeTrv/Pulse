@@ -72,3 +72,19 @@ def test_invalid_preview_frame_is_ignored():
 
     assert runtime.take_frame() is None
     assert runtime._preview_frames_total == 0
+
+
+
+@pytest.mark.parametrize(
+    ("output_fps", "preview_fps", "expected"),
+    [
+        (60, 30, 2),
+        (60, 20, 3),
+        (30, 30, 1),
+        (60, 120, 1),
+        (120, 30, 4),
+        (1, 30, 1),
+    ],
+)
+def test_preview_frame_divisor_limits_native_callback_rate(output_fps, preview_fps, expected):
+    assert runtime_module._preview_frame_divisor(output_fps, preview_fps) == expected
