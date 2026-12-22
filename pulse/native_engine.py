@@ -154,6 +154,26 @@ class NativeSource:
             capacity *= 2
         raise RuntimeError("Настройки источника превышают допустимый размер 16 MiB.")
 
+    def transition_set_source(self, scene: "NativeScene") -> None:
+        self._engine._check(self._engine._lib.pulse_engine_transition_set_source(
+            self._require(), scene._require()
+        ))
+
+    def transition_start(self, scene: "NativeScene", duration_ms: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_transition_start(
+            self._require(), scene._require(), duration_ms
+        ))
+
+    def transition_set_size(self, width: int, height: int) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_transition_set_size(
+            self._require(), width, height
+        ))
+
+    def transition_set_program(self) -> None:
+        self._engine._check(self._engine._lib.pulse_engine_transition_set_program(
+            self._require()
+        ))
+
     def add_filter(self, filter_source: "NativeSource") -> None:
         if filter_source._engine is not self._engine:
             raise ValueError("Фильтр принадлежит другому движку.")
@@ -454,6 +474,20 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t
         ]
         lib.pulse_engine_source_defaults_json.restype = ctypes.c_int
+        lib.pulse_engine_transition_set_source.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p
+        ]
+        lib.pulse_engine_transition_set_source.restype = ctypes.c_int
+        lib.pulse_engine_transition_start.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32
+        ]
+        lib.pulse_engine_transition_start.restype = ctypes.c_int
+        lib.pulse_engine_transition_set_size.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32
+        ]
+        lib.pulse_engine_transition_set_size.restype = ctypes.c_int
+        lib.pulse_engine_transition_set_program.argtypes = [ctypes.c_void_p]
+        lib.pulse_engine_transition_set_program.restype = ctypes.c_int
         lib.pulse_engine_source_add_filter.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         lib.pulse_engine_source_add_filter.restype = ctypes.c_int
         lib.pulse_engine_source_remove_filter.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
