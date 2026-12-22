@@ -194,9 +194,8 @@ class Studio(QObject):
         new.sanitize()
         old = self.config
 
-        video_changed = (
-            copy.deepcopy(old.video) != new.video
-        )
+        video_changed = copy.deepcopy(old.video) != new.video
+        audio_changed = old.audio != new.audio
         if video_changed:
             if self.outputs.is_busy():
                 notes.append("Разрешение и FPS нельзя менять во время записи или трансляции — "
@@ -221,6 +220,7 @@ class Studio(QObject):
         old.record = new.record
         old.stream = new.stream
         old.hotkeys = new.hotkeys
-        self.audio.apply_config(old.audio)
+        if audio_changed:
+            self.audio.apply_config(old.audio)
         old.save()
         return notes
