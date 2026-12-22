@@ -580,14 +580,21 @@ class NativeSource:
             self._require(), ctypes.byref(count)
         ))
         result = []
-        for index in range(count.value):
-            pointer = ctypes.c_void_p()
-            self._engine._check(self._engine._lib.pulse_engine_source_filter_get(
-                self._require(), index, ctypes.byref(pointer)
-            ))
-            filter_source = NativeSource(self._engine, pointer)
-            self._engine.sources.append(filter_source)
-            result.append(filter_source)
+        try:
+            for index in range(count.value):
+                pointer = ctypes.c_void_p()
+                self._engine._check(self._engine._lib.pulse_engine_source_filter_get(
+                    self._require(), index, ctypes.byref(pointer)
+                ))
+                filter_source = NativeSource(self._engine, pointer)
+                self._engine.sources.append(filter_source)
+                result.append(filter_source)
+        except Exception:
+            # A filter list can change between count() and indexed lookup.
+            # Release every handle acquired before the failing lookup.
+            for filter_source in result:
+                filter_source.release()
+            raise
         return result
 
     def add_filter(self, filter_source: "NativeSource") -> None:
