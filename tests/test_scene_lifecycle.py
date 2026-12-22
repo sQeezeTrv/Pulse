@@ -127,3 +127,42 @@ def test_load_sources_releases_references_when_obs_load_fails(monkeypatch):
 
     assert source.released
     assert array.released
+
+
+def test_switch_scene_falls_back_when_transition_creation_fails(monkeypatch):
+    class FakeSignal:
+        def emit(self, *_args):
+            pass
+
+    class FakeOutputSource:
+        _ptr = object()
+
+    class FakeSceneWithSource:
+        def as_source(self):
+            return FakeOutputSource()
+
+    collection = scenes_module.SceneCollection.__new__(scenes_module.SceneCollection)
+    collection._scenes = {"Next": FakeSceneWithSource()}
+    collection._current = "Previous"
+    collection._selected = 42
+    collection._transition = None
+    collection._transition_ms = 300
+    collection._ensure_transition = lambda: None
+    collection.scene_switched = FakeSignal()
+    collection.items_changed = FakeSignal()
+    collection.selection_changed = FakeSignal()
+    collection.changed = FakeSignal()
+    assigned = []
+    monkeypatch.setattr(
+        scenes_module,
+        "get_lib",
+        lambda: type("Lib", (), {
+            "obs_set_output_source": staticmethod(lambda channel, ptr: assigned.append((channel, ptr)))
+        })(),
+    )
+
+    assert collection.switch_scene("Next")
+    assert collection.current_scene == "Next"
+    assert collection.selected_id is None
+    assert len(assigned) == 1
+    assert assigned[0][0] == 0
