@@ -29,13 +29,19 @@ def _linux_layouts(lib_dir: Path) -> list[tuple[str, Path, str]]:
     # Prefer paths adjacent to the actual libobs library, then standard
     # distribution prefixes. This covers /usr/lib, multiarch Debian paths,
     # and /usr/local installations without assuming one package layout.
-    for directory in (lib_dir,):
-        layouts.extend([
-            ("flat", directory / "obs-modules" / "core",
-             str(directory.parent / "share" / "obs" / "obs-modules" / "core" / "%module%")),
-            ("flat", directory / "obs-plugins",
-             str(directory.parent / "share" / "obs" / "obs-plugins" / "%module%")),
-        ])
+    if lib_dir.name in {"lib", "lib64"}:
+        install_prefix = lib_dir.parent
+    elif lib_dir.parent.name in {"lib", "lib64"}:
+        install_prefix = lib_dir.parent.parent
+    else:
+        install_prefix = lib_dir.parent
+
+    layouts.extend([
+        ("flat", lib_dir / "obs-modules" / "core",
+         str(install_prefix / "share" / "obs" / "obs-modules" / "core" / "%module%")),
+        ("flat", lib_dir / "obs-plugins",
+         str(install_prefix / "share" / "obs" / "obs-plugins" / "%module%")),
+    ])
 
     for prefix in (Path("/usr/local"), Path("/usr")):
         for lib_subdir in lib_subdirs:
@@ -70,13 +76,19 @@ def _module_layouts(lib_dir: Path, system: str) -> list[tuple[str, Path, str]]:
         ]
 
     if system == "Darwin":
-        framework_dir = lib_dir.parent if lib_dir.name == "Versions" else lib_dir
-        plugin_dir = framework_dir.parent / "PlugIns"
-        return [
-            ("macos", plugin_dir, ""),
-            ("flat", lib_dir / "obs-plugins", str(lib_dir / "data" / "obs-plugins" / "%module%")),
-            ("macos", Path("/Applications/OBS.app/Contents/PlugIns"), ""),
-        ]
+        contents_dir = next(
+            (parent.parent for parent in (lib_dir, *lib_dir.parents) if parent.name == "Frameworks"),
+            None,
+        )
+        plugin_dirs = [contents_dir / "PlugIns"] if contents_dir is not None else []
+        plugin_dirs.extend([
+            lib_dir / "PlugIns",
+            Path("/Applications/OBS.app/Contents/PlugIns"),
+        ])
+        layouts = [("macos", directory, "") for directory in plugin_dirs]
+        layouts.append(("flat", lib_dir / "obs-plugins",
+                        str(lib_dir / "data" / "obs-plugins" / "%module%")))
+        return layouts
 
     return _linux_layouts(lib_dir)
 
