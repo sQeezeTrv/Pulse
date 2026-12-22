@@ -81,13 +81,13 @@ tests/                pytest: настройки и дымовой тест дв
 ## Тесты
 
 ```bash
-pip install -e '.[dev,legacy]'
-pytest
+# Native backend: CMake smoke test + focused Python regression tests
+pip install -e '.[dev]'
+bash scripts/validate-native.sh
 
-# Native C Engine smoke test (requires system libobs development headers)
-cmake -S pulse/cengine -B build/cengine -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/cengine
-ctest --test-dir build/cengine --output-on-failure
+# Full suite, including legacy Python backend tests
+pip install -e '.[dev,legacy]'
+python -m pytest -q
 ```
 
 ## Известные ограничения
