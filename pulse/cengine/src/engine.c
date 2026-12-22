@@ -1445,6 +1445,87 @@ pulse_engine_result_t pulse_engine_source_set_volume(pulse_source_t *source, flo
     return PULSE_ENGINE_OK;
 }
 
+typedef struct audio_device_lookup {
+    uint32_t target;
+    uint32_t index;
+    uint32_t count;
+    const char *name;
+    const char *id;
+} audio_device_lookup_t;
+
+static bool enumerate_audio_device(void *param, const char *name, const char *id)
+{
+    audio_device_lookup_t *lookup = param;
+    if (lookup->target == UINT32_MAX || lookup->target == lookup->index) {
+        lookup->name = name;
+        lookup->id = id;
+    }
+    ++lookup->index;
+    ++lookup->count;
+    return lookup->target == UINT32_MAX || lookup->name == NULL;
+}
+
+pulse_engine_result_t pulse_engine_audio_monitoring_available(
+    pulse_engine_t *engine, int *out_available)
+{
+    if (engine == NULL || out_available == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    *out_available = obs_audio_monitoring_available() ? 1 : 0;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_audio_monitoring_device_count(
+    pulse_engine_t *engine, uint32_t *out_count)
+{
+    audio_device_lookup_t lookup = {UINT32_MAX, 0, 0, NULL, NULL};
+    if (engine == NULL || out_count == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    if (!obs_audio_monitoring_available()) {
+        *out_count = 0;
+        return PULSE_ENGINE_OK;
+    }
+    obs_enum_audio_monitoring_devices(enumerate_audio_device, &lookup);
+    *out_count = lookup.count;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_audio_monitoring_device_get(
+    pulse_engine_t *engine, uint32_t index,
+    char *name, size_t name_capacity, char *device_id, size_t id_capacity)
+{
+    audio_device_lookup_t lookup = {index, 0, 0, NULL, NULL};
+    if (engine == NULL || name == NULL || device_id == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    if (!obs_audio_monitoring_available())
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    obs_enum_audio_monitoring_devices(enumerate_audio_device, &lookup);
+    if (lookup.name == NULL || lookup.id == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (!copy_text(lookup.name, name, name_capacity) ||
+        !copy_text(lookup.id, device_id, id_capacity))
+        return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_audio_monitoring_set(
+    pulse_engine_t *engine, const char *name, const char *device_id)
+{
+    if (engine == NULL || name == NULL || device_id == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    if (!obs_audio_monitoring_available())
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+    return obs_set_audio_monitoring_device(name, device_id)
+        ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_STARTUP_FAILED;
+}
+
 pulse_engine_result_t pulse_engine_audio_meter_create(
     pulse_source_t *source, pulse_engine_fader_type_t mapping,
     pulse_engine_peak_type_t peak_type, pulse_audio_meter_t **out_meter)
