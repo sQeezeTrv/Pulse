@@ -1,6 +1,9 @@
 #include "pulse_engine.h"
 
 #include <obs.h>
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+#include <obs-nix-platform.h>
+#endif
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -10,8 +13,10 @@
 struct pulse_engine {
     char *locale;
     char *module_config_path;
+    char *graphics_module;
     pulse_engine_state_t state;
     bool owns_obs_context;
+    bool media_configured;
 };
 
 /*
@@ -91,18 +96,127 @@ pulse_engine_result_t pulse_engine_start(pulse_engine_t *engine)
     return PULSE_ENGINE_OK;
 }
 
+static bool valid_media_config(const pulse_engine_media_config_t *config)
+{
+    if (config == NULL || config->struct_size < sizeof(*config))
+        return false;
+
+    if (config->graphics_module == NULL || config->graphics_module[0] == '\0')
+        return false;
+
+    /* NV12 requires even dimensions; reject invalid values before libobs. */
+    if (config->base_width < 2 || config->base_height < 2 ||
+        config->output_width < 2 || config->output_height < 2 ||
+        (config->base_width & 1u) != 0 || (config->base_height & 1u) != 0 ||
+        (config->output_width & 1u) != 0 || (config->output_height & 1u) != 0)
+        return false;
+
+    if (config->fps_num == 0 || config->fps_den == 0 || config->sample_rate == 0)
+        return false;
+
+    if (config->scale_type < PULSE_ENGINE_SCALE_DISABLE ||
+        config->scale_type > PULSE_ENGINE_SCALE_AREA)
+        return false;
+
+    if (config->speakers != PULSE_ENGINE_SPEAKERS_MONO &&
+        config->speakers != PULSE_ENGINE_SPEAKERS_STEREO)
+        return false;
+
+    if (config->nix_platform < PULSE_ENGINE_NIX_PLATFORM_UNCHANGED ||
+        config->nix_platform > PULSE_ENGINE_NIX_PLATFORM_WAYLAND)
+        return false;
+
+#if !defined(__linux__) && !defined(__FreeBSD__) && !defined(__OpenBSD__)
+    if (config->nix_platform != PULSE_ENGINE_NIX_PLATFORM_UNCHANGED)
+        return false;
+#endif
+
+    return true;
+}
+
+pulse_engine_result_t pulse_engine_configure_media(
+    pulse_engine_t *engine,
+    const pulse_engine_media_config_t *config)
+{
+    struct obs_video_info video_info = {0};
+    struct obs_audio_info audio_info = {0};
+    int video_result;
+
+    if (engine == NULL || config == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->owns_obs_context)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+
+    if (engine->media_configured)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    if (!valid_media_config(config))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+
+    engine->graphics_module = copy_string(config->graphics_module);
+    if (engine->graphics_module == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+    if (config->nix_platform != PULSE_ENGINE_NIX_PLATFORM_UNCHANGED)
+        obs_set_nix_platform((enum obs_nix_platform_type)config->nix_platform);
+#endif
+
+    /*
+     * Keep graphics_module owned by the engine: libobs retains the pointer
+     * from obs_video_info until its video subsystem has been shut down.
+     */
+    video_info.graphics_module = engine->graphics_module;
+    video_info.fps_num = config->fps_num;
+    video_info.fps_den = config->fps_den;
+    video_info.base_width = config->base_width;
+    video_info.base_height = config->base_height;
+    video_info.output_width = config->output_width;
+    video_info.output_height = config->output_height;
+    video_info.output_format = VIDEO_FORMAT_NV12;
+    video_info.gpu_conversion = true;
+    video_info.scale_type = (enum obs_scale_type)config->scale_type;
+
+    video_result = obs_reset_video(&video_info);
+    if (video_result != OBS_VIDEO_SUCCESS) {
+        (void)pulse_engine_shutdown(engine);
+        return PULSE_ENGINE_ERROR_VIDEO_INIT_FAILED;
+    }
+
+    audio_info.samples_per_sec = config->sample_rate;
+    audio_info.speakers = config->speakers == PULSE_ENGINE_SPEAKERS_MONO
+        ? SPEAKERS_MONO
+        : SPEAKERS_STEREO;
+
+    if (!obs_reset_audio(&audio_info)) {
+        (void)pulse_engine_shutdown(engine);
+        return PULSE_ENGINE_ERROR_AUDIO_INIT_FAILED;
+    }
+
+    engine->media_configured = true;
+    return PULSE_ENGINE_OK;
+}
+
 pulse_engine_result_t pulse_engine_shutdown(pulse_engine_t *engine)
 {
     if (engine == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
 
-    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+    if (engine->state != PULSE_ENGINE_STATE_STARTED) {
+        free(engine->graphics_module);
+        engine->graphics_module = NULL;
+        engine->media_configured = false;
         return PULSE_ENGINE_OK;
+    }
 
     if (engine->owns_obs_context && obs_initialized())
         obs_shutdown();
 
     engine->owns_obs_context = false;
+    engine->media_configured = false;
+    free(engine->graphics_module);
+    engine->graphics_module = NULL;
     engine->state = PULSE_ENGINE_STATE_STOPPED;
     return PULSE_ENGINE_OK;
 }
@@ -174,6 +288,12 @@ const char *pulse_engine_result_string(pulse_engine_result_t result)
         return "engine is not started";
     case PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL:
         return "output buffer is too small";
+    case PULSE_ENGINE_ERROR_VIDEO_INIT_FAILED:
+        return "libobs video initialization failed";
+    case PULSE_ENGINE_ERROR_AUDIO_INIT_FAILED:
+        return "libobs audio initialization failed";
+    case PULSE_ENGINE_ERROR_INVALID_STATE:
+        return "operation is invalid in the current engine state";
     default:
         return "unknown error";
     }
