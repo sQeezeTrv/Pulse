@@ -166,10 +166,16 @@ static void remove_registered_sources(pulse_engine_t *engine)
 {
     struct pulse_scene *scene;
     struct pulse_source *source;
+    struct pulse_source *previous;
 
     /*
-     * obs_load_sources() registers loaded objects in libobs globally.
-     * Releasing our references alone does not remove those objects.
+     * A scene source can also have a pulse_source_t handle (for example,
+     * when Python obtains it through scene_get_item_source()). Multiple
+     * source handles can likewise reference the same libobs source.
+     * Remove each globally registered OBS source only once.
+     *
+     * Releasing our references alone does not unregister objects loaded
+     * through obs_load_sources().
      */
     for (scene = engine->scenes; scene != NULL; scene = scene->next) {
         if (scene->ptr != NULL)
@@ -177,7 +183,27 @@ static void remove_registered_sources(pulse_engine_t *engine)
     }
 
     for (source = engine->sources; source != NULL; source = source->next) {
-        if (source->ptr != NULL)
+        bool already_removed = false;
+
+        if (source->ptr == NULL)
+            continue;
+
+        for (scene = engine->scenes; scene != NULL; scene = scene->next) {
+            if (scene->ptr != NULL &&
+                obs_scene_get_source(scene->ptr) == source->ptr) {
+                already_removed = true;
+                break;
+            }
+        }
+
+        for (previous = engine->sources;
+             !already_removed && previous != source;
+             previous = previous->next) {
+            if (previous->ptr == source->ptr)
+                already_removed = true;
+        }
+
+        if (!already_removed)
             obs_source_remove(source->ptr);
     }
 }
@@ -1152,13 +1178,7 @@ pulse_engine_result_t pulse_engine_clear_sources(pulse_engine_t *engine)
     for (channel = 0; channel < 64u; ++channel)
         obs_set_output_source(channel, NULL);
 
-    for (scene = engine->scenes; scene != NULL; scene = scene->next)
-        if (scene->ptr != NULL)
-            obs_source_remove(obs_scene_get_source(scene->ptr));
-    for (source = engine->sources; source != NULL; source = source->next)
-        if (source->ptr != NULL)
-            obs_source_remove(source->ptr);
-
+    remove_registered_sources(engine);
     release_all_objects(engine);
     return PULSE_ENGINE_OK;
 }
