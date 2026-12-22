@@ -19,9 +19,7 @@ from pylibobs import (  # noqa: E402  (bootstrap.configure() вызываетс�
     ScaleType,
     Speakers,
     VideoFormat,
-    add_raw_video_callback,
     enum_input_types,
-    remove_raw_video_callback,
     set_nix_platform,
 )
 from pylibobs._ffi import get_lib  # noqa: E402
