@@ -1467,20 +1467,29 @@ class NativeEngine:
         self._check(self._lib.pulse_engine_load_sources_json(
             self._handle, payload, ctypes.byref(scene_count), ctypes.byref(source_count)
         ))
-        loaded_scenes = []
-        loaded_sources = []
-        for index in range(scene_count.value):
-            pointer = ctypes.c_void_p()
-            self._check(self._lib.pulse_engine_scene_get(
-                self._handle, index, ctypes.byref(pointer)
-            ))
-            loaded_scenes.append(NativeScene(self, pointer))
-        for index in range(source_count.value):
-            pointer = ctypes.c_void_p()
-            self._check(self._lib.pulse_engine_source_get(
-                self._handle, index, ctypes.byref(pointer)
-            ))
-            loaded_sources.append(NativeSource(self, pointer))
+
+        loaded_scenes: list[NativeScene] = []
+        loaded_sources: list[NativeSource] = []
+        try:
+            for index in range(scene_count.value):
+                pointer = ctypes.c_void_p()
+                self._check(self._lib.pulse_engine_scene_get(
+                    self._handle, index, ctypes.byref(pointer)
+                ))
+                loaded_scenes.append(NativeScene(self, pointer))
+            for index in range(source_count.value):
+                pointer = ctypes.c_void_p()
+                self._check(self._lib.pulse_engine_source_get(
+                    self._handle, index, ctypes.byref(pointer)
+                ))
+                loaded_sources.append(NativeSource(self, pointer))
+        except Exception:
+            # C has already registered every object. If Python cannot build a
+            # complete wrapper set, roll the collection back before exposing
+            # a partially usable engine to the caller.
+            self.clear_sources()
+            raise
+
         self.scenes.extend(loaded_scenes)
         self.sources.extend(loaded_sources)
         return loaded_scenes, loaded_sources
