@@ -17,6 +17,7 @@ def test_native_runtime_import_does_not_load_pylibobs():
         "import pulse.engine.native_runtime; "
         "import pulse.engine.native_audio; "
         "import pulse.engine.native_outputs; "
+        "import pulse.ui.dialogs.settings; "
         "assert 'pylibobs' not in sys.modules"
     )
     result = subprocess.run(
@@ -372,4 +373,42 @@ def test_native_engine_rejects_incompatible_abi_version():
 
     with pytest.raises(RuntimeError, match="Несовместимая версия.*ABI"):
         engine._verify_abi_version()
+
+def test_native_engine_keeps_handle_and_callback_when_shutdown_fails():
+    from pulse.native_engine import NativeEngine
+
+    class FakeLib:
+        destroy_calls = 0
+
+        @staticmethod
+        def pulse_engine_shutdown(_handle):
+            return 4
+
+        def pulse_engine_destroy(self, _handle):
+            self.destroy_calls += 1
+
+    callback = NativeEngine.raw_video_callback_type(lambda _param, _frame: None)
+    engine = NativeEngine.__new__(NativeEngine)
+    engine._lib = FakeLib()
+    engine._handle = ctypes.c_void_p(123)
+    engine._started = True
+    engine._raw_video_callback = callback
+    engine.scenes = []
+    engine.sources = []
+    engine.meters = []
+    engine.faders = []
+    engine.outputs = []
+    engine.encoders = []
+    engine.services = []
+    engine._check = lambda _result: (_ for _ in ()).throw(
+        RuntimeError("simulated shutdown failure")
+    )
+
+    with pytest.raises(RuntimeError, match="simulated shutdown failure"):
+        engine.shutdown()
+
+    assert engine._handle.value == 123
+    assert engine._started is True
+    assert engine._raw_video_callback is callback
+    assert engine._lib.destroy_calls == 0
 
