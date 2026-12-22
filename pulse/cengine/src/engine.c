@@ -1,12 +1,14 @@
 #include "pulse_engine.h"
 
 #include <obs.h>
+#include <obs-audio-controls.h>
 #include <util/base.h>
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
 #include <obs-nix-platform.h>
 #endif
 
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +23,8 @@ struct pulse_engine {
     bool modules_loaded;
     struct pulse_scene *scenes;
     struct pulse_source *sources;
+    struct pulse_audio_meter *meters;
+    struct pulse_audio_fader *faders;
 };
 
 struct pulse_scene {
@@ -93,13 +97,72 @@ static bool is_qt_frontend_module(const char *name)
     return false;
 }
 
+struct pulse_audio_meter {
+    pulse_engine_t *owner;
+    obs_volmeter_t *ptr;
+    obs_volmeter_updated_t callback;
+    atomic_flag lock;
+    float magnitude[MAX_AUDIO_CHANNELS];
+    float peak[MAX_AUDIO_CHANNELS];
+    float input_peak[MAX_AUDIO_CHANNELS];
+    uint32_t channels;
+    struct pulse_audio_meter *next;
+};
+
+struct pulse_audio_fader {
+    pulse_engine_t *owner;
+    obs_fader_t *ptr;
+    struct pulse_audio_fader *next;
+};
+
+static void meter_updated(
+    void *param, const float magnitude[MAX_AUDIO_CHANNELS],
+    const float peak[MAX_AUDIO_CHANNELS], const float input_peak[MAX_AUDIO_CHANNELS])
+{
+    pulse_audio_meter_t *meter = param;
+    uint32_t i;
+    while (atomic_flag_test_and_set_explicit(&meter->lock, memory_order_acquire)) {
+    }
+    for (i = 0; i < MAX_AUDIO_CHANNELS; ++i) {
+        meter->magnitude[i] = magnitude[i];
+        meter->peak[i] = peak[i];
+        meter->input_peak[i] = input_peak[i];
+    }
+    atomic_flag_clear_explicit(&meter->lock, memory_order_release);
+}
+
 static void release_all_objects(pulse_engine_t *engine)
 {
     struct pulse_scene *scene = engine->scenes;
     struct pulse_source *source = engine->sources;
+    struct pulse_audio_meter *meter = engine->meters;
+    struct pulse_audio_fader *fader = engine->faders;
 
     engine->scenes = NULL;
     engine->sources = NULL;
+    engine->meters = NULL;
+    engine->faders = NULL;
+
+    while (meter != NULL) {
+        struct pulse_audio_meter *next = meter->next;
+        if (meter->ptr != NULL) {
+            obs_volmeter_remove_callback(meter->ptr, meter->callback, meter);
+            obs_volmeter_detach_source(meter->ptr);
+            obs_volmeter_destroy(meter->ptr);
+        }
+        free(meter);
+        meter = next;
+    }
+
+    while (fader != NULL) {
+        struct pulse_audio_fader *next = fader->next;
+        if (fader->ptr != NULL) {
+            obs_fader_detach_source(fader->ptr);
+            obs_fader_destroy(fader->ptr);
+        }
+        free(fader);
+        fader = next;
+    }
 
     while (scene != NULL) {
         struct pulse_scene *next = scene->next;
@@ -116,6 +179,30 @@ static void release_all_objects(pulse_engine_t *engine)
         free(source);
         source = next;
     }
+}
+
+static void unlink_meter(pulse_audio_meter_t *meter)
+{
+    pulse_audio_meter_t **cursor;
+    if (meter == NULL || meter->owner == NULL)
+        return;
+    cursor = &meter->owner->meters;
+    while (*cursor != NULL && *cursor != meter)
+        cursor = &(*cursor)->next;
+    if (*cursor == meter)
+        *cursor = meter->next;
+}
+
+static void unlink_fader(pulse_audio_fader_t *fader)
+{
+    pulse_audio_fader_t **cursor;
+    if (fader == NULL || fader->owner == NULL)
+        return;
+    cursor = &fader->owner->faders;
+    while (*cursor != NULL && *cursor != fader)
+        cursor = &(*cursor)->next;
+    if (*cursor == fader)
+        *cursor = fader->next;
 }
 
 static void unlink_scene(pulse_scene_t *scene)
@@ -702,6 +789,205 @@ pulse_engine_result_t pulse_engine_source_save_json(
     copied = copy_text(json, buffer, capacity);
     obs_data_release(data);
     return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+}
+
+pulse_engine_result_t pulse_engine_set_audio_channel(
+    pulse_engine_t *engine, uint32_t channel, pulse_source_t *source)
+{
+    if (engine == NULL || channel >= MAX_CHANNELS)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+    if (source != NULL && (source->ptr == NULL || source->owner != engine))
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_set_output_source(channel, source != NULL ? source->ptr : NULL);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_muted(pulse_source_t *source, int muted)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_muted(source->ptr, muted != 0);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_monitoring(pulse_source_t *source, int enabled)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_monitoring_enabled(source->ptr, enabled != 0);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_mixers(pulse_source_t *source, uint32_t mixers)
+{
+    if (source == NULL || source->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_audio_mixers(source->ptr, mixers);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_source_set_volume(pulse_source_t *source, float volume)
+{
+    if (source == NULL || source->ptr == NULL || volume < 0.0f)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_source_set_volume(source->ptr, volume);
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_audio_meter_create(
+    pulse_source_t *source, pulse_engine_fader_type_t mapping,
+    pulse_engine_peak_type_t peak_type, pulse_audio_meter_t **out_meter)
+{
+    pulse_audio_meter_t *meter;
+    if (source == NULL || source->ptr == NULL || out_meter == NULL ||
+        mapping < PULSE_ENGINE_FADER_CUBIC || mapping > PULSE_ENGINE_FADER_LOG ||
+        peak_type < PULSE_ENGINE_PEAK_SAMPLE || peak_type > PULSE_ENGINE_PEAK_TRUE)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_meter = NULL;
+    meter = calloc(1, sizeof(*meter));
+    if (meter == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    atomic_flag_clear(&meter->lock);
+    meter->owner = source->owner;
+    meter->ptr = obs_volmeter_create((enum obs_fader_type)mapping);
+    meter->callback = meter_updated;
+    if (meter->ptr == NULL) {
+        free(meter);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    obs_volmeter_set_peak_meter_type(
+        meter->ptr, peak_type == PULSE_ENGINE_PEAK_TRUE
+            ? TRUE_PEAK_METER : SAMPLE_PEAK_METER
+    );
+    if (!obs_volmeter_attach_source(meter->ptr, source->ptr)) {
+        obs_volmeter_destroy(meter->ptr);
+        free(meter);
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    }
+    meter->channels = (uint32_t)obs_volmeter_get_nr_channels(meter->ptr);
+    obs_volmeter_add_callback(meter->ptr, meter->callback, meter);
+    meter->next = meter->owner->meters;
+    meter->owner->meters = meter;
+    *out_meter = meter;
+    return PULSE_ENGINE_OK;
+}
+
+void pulse_engine_audio_meter_release(pulse_audio_meter_t *meter)
+{
+    if (meter == NULL)
+        return;
+    unlink_meter(meter);
+    if (meter->ptr != NULL) {
+        obs_volmeter_remove_callback(meter->ptr, meter->callback, meter);
+        obs_volmeter_detach_source(meter->ptr);
+        obs_volmeter_destroy(meter->ptr);
+    }
+    free(meter);
+}
+
+pulse_engine_result_t pulse_engine_audio_meter_get_levels(
+    const pulse_audio_meter_t *meter, float *magnitude, float *peak,
+    float *input_peak, uint32_t channel_capacity, uint32_t *out_channels)
+{
+    pulse_audio_meter_t *mutable_meter = (pulse_audio_meter_t *)meter;
+    uint32_t channels;
+    if (meter == NULL || meter->ptr == NULL || magnitude == NULL ||
+        peak == NULL || input_peak == NULL || out_channels == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    channels = meter->channels;
+    if (channel_capacity < channels)
+        return PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
+    while (atomic_flag_test_and_set_explicit(&mutable_meter->lock, memory_order_acquire)) {
+    }
+    memcpy(magnitude, meter->magnitude, channels * sizeof(float));
+    memcpy(peak, meter->peak, channels * sizeof(float));
+    memcpy(input_peak, meter->input_peak, channels * sizeof(float));
+    atomic_flag_clear_explicit(&mutable_meter->lock, memory_order_release);
+    *out_channels = channels;
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_audio_meter_set_peak_type(
+    pulse_audio_meter_t *meter, pulse_engine_peak_type_t peak_type)
+{
+    if (meter == NULL || meter->ptr == NULL ||
+        peak_type < PULSE_ENGINE_PEAK_SAMPLE || peak_type > PULSE_ENGINE_PEAK_TRUE)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    obs_volmeter_set_peak_meter_type(
+        meter->ptr, peak_type == PULSE_ENGINE_PEAK_TRUE
+            ? TRUE_PEAK_METER : SAMPLE_PEAK_METER
+    );
+    return PULSE_ENGINE_OK;
+}
+
+pulse_engine_result_t pulse_engine_audio_fader_create(
+    pulse_source_t *source, pulse_engine_fader_type_t type,
+    pulse_audio_fader_t **out_fader)
+{
+    pulse_audio_fader_t *fader;
+    if (source == NULL || source->ptr == NULL || out_fader == NULL ||
+        type < PULSE_ENGINE_FADER_CUBIC || type > PULSE_ENGINE_FADER_LOG)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_fader = NULL;
+    fader = calloc(1, sizeof(*fader));
+    if (fader == NULL)
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    fader->owner = source->owner;
+    fader->ptr = obs_fader_create((enum obs_fader_type)type);
+    if (fader->ptr == NULL) {
+        free(fader);
+        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
+    }
+    if (!obs_fader_attach_source(fader->ptr, source->ptr)) {
+        obs_fader_destroy(fader->ptr);
+        free(fader);
+        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
+    }
+    fader->next = fader->owner->faders;
+    fader->owner->faders = fader;
+    *out_fader = fader;
+    return PULSE_ENGINE_OK;
+}
+
+void pulse_engine_audio_fader_release(pulse_audio_fader_t *fader)
+{
+    if (fader == NULL)
+        return;
+    unlink_fader(fader);
+    if (fader->ptr != NULL) {
+        obs_fader_detach_source(fader->ptr);
+        obs_fader_destroy(fader->ptr);
+    }
+    free(fader);
+}
+
+pulse_engine_result_t pulse_engine_audio_fader_set_db(pulse_audio_fader_t *fader, float db)
+{
+    if (fader == NULL || fader->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    return obs_fader_set_db(fader->ptr, db)
+        ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+}
+
+pulse_engine_result_t pulse_engine_audio_fader_set_deflection(
+    pulse_audio_fader_t *fader, float deflection)
+{
+    if (fader == NULL || fader->ptr == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    return obs_fader_set_deflection(fader->ptr, deflection)
+        ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+}
+
+pulse_engine_result_t pulse_engine_audio_fader_get(
+    const pulse_audio_fader_t *fader, float *out_db, float *out_deflection)
+{
+    if (fader == NULL || fader->ptr == NULL || out_db == NULL || out_deflection == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    *out_db = obs_fader_get_db(fader->ptr);
+    *out_deflection = obs_fader_get_deflection(fader->ptr);
+    return PULSE_ENGINE_OK;
 }
 
 pulse_engine_result_t pulse_engine_source_get_settings_json(
