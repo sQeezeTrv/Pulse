@@ -466,6 +466,8 @@ class NativeEngine:
         self._started = False
         self.scenes: list[NativeScene] = []
         self.sources: list[NativeSource] = []
+        self.meters: list[NativeAudioMeter] = []
+        self.faders: list[NativeAudioFader] = []
         self.module_summary: dict[str, int] = {}
 
     def _configure_abi(self) -> None:
@@ -831,7 +833,9 @@ class NativeEngine:
         self._check(self._lib.pulse_engine_audio_meter_create(
             source._require(), mapping_id, peak_id, ctypes.byref(pointer)
         ))
-        return NativeAudioMeter(self, pointer)
+        meter = NativeAudioMeter(self, pointer)
+        self.meters.append(meter)
+        return meter
 
     def create_audio_fader(
         self, source: NativeSource, *, fader_type: str = "iec"
@@ -841,7 +845,9 @@ class NativeEngine:
         self._check(self._lib.pulse_engine_audio_fader_create(
             source._require(), type_id, ctypes.byref(pointer)
         ))
-        return NativeAudioFader(self, pointer)
+        fader = NativeAudioFader(self, pointer)
+        self.faders.append(fader)
+        return fader
 
     def source_defaults(self, type_id: str) -> dict[str, Any]:
         if not self._started:
@@ -895,8 +901,14 @@ class NativeEngine:
             scene._pointer = None
         for source in self.sources:
             source._pointer = None
+        for meter in self.meters:
+            meter._pointer = None
+        for fader in self.faders:
+            fader._pointer = None
         self.scenes.clear()
         self.sources.clear()
+        self.meters.clear()
+        self.faders.clear()
 
     def __enter__(self) -> "NativeEngine":
         return self
