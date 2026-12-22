@@ -132,21 +132,31 @@ class AudioManager(QObject):
         dispose_source(source)
 
     def apply_config(self, config: AudioConfig) -> None:
-        """Применить изменения из диалога настроек."""
+        """Применить изменения из диалога настроек без лишнего перезапуска устройств."""
+        previous = self._config
         self._config = config
-        for channel, enabled, type_id, name, device in (
-            (CHANNEL_DESKTOP, config.desktop_audio, DESKTOP_TYPE, DESKTOP_NAME, config.desktop_device),
-            (CHANNEL_MIC, config.mic_audio, MIC_TYPE, MIC_NAME, config.mic_device),
+        for channel, enabled, type_id, name, device, old_device in (
+            (CHANNEL_DESKTOP, config.desktop_audio, DESKTOP_TYPE, DESKTOP_NAME,
+             config.desktop_device, previous.desktop_device),
+            (CHANNEL_MIC, config.mic_audio, MIC_TYPE, MIC_NAME,
+             config.mic_device, previous.mic_device),
         ):
             self._ensure_global(channel, enabled, type_id, name, device)
             source = self._globals.get(channel)
-            if source is not None and device:
+            # obs_source_update() may make a capture plugin reopen its device.
+            # Do not do that on every unrelated Settings → Apply operation.
+            if source is not None and device and device != old_device:
                 source.update({"device_id": device})
         peak = PeakMeterType.TRUE_PEAK if config.peak_type == "true" else PeakMeterType.SAMPLE_PEAK
-        for entry in self._entries.values():
-            if entry.meter is not None:
-                entry.meter.set_peak_meter_type(peak)
-        self.apply_monitoring(config)
+        old_peak = PeakMeterType.TRUE_PEAK if previous.peak_type == "true" else PeakMeterType.SAMPLE_PEAK
+        if peak != old_peak:
+            for entry in self._entries.values():
+                if entry.meter is not None:
+                    entry.meter.set_peak_meter_type(peak)
+        if (config.monitoring_device_name, config.monitoring_device_id) != (
+            previous.monitoring_device_name, previous.monitoring_device_id
+        ):
+            self.apply_monitoring(config)
         self.refresh()
         self.changed.emit()
 
