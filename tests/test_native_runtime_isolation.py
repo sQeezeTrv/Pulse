@@ -1,7 +1,11 @@
 """The C backend must not import the legacy pylibobs runtime adapter."""
 
+import ctypes
 import subprocess
 import sys
+from types import SimpleNamespace
+
+import pulse.engine.native_runtime as native_runtime
 
 
 def test_native_runtime_import_does_not_load_pylibobs():
@@ -17,3 +21,55 @@ def test_native_runtime_import_does_not_load_pylibobs():
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_native_preview_callback_uses_c_engine_registration(monkeypatch):
+    callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
+    callback = callback_type(lambda _param, _frame: None)
+
+    class FakeBridge:
+        def __init__(self, width, height):
+            self.width = width
+            self.height = height
+
+        def callback_address(self):
+            return ctypes.cast(callback, ctypes.c_void_p).value
+
+        def param_address(self):
+            return 1234
+
+    class FakeNative:
+        started = True
+        raw_video_callback_type = callback_type
+
+        def __init__(self):
+            self.registered = None
+            self.removed = False
+
+        def add_raw_video_callback(self, width, height, divisor, callback_ptr, param):
+            self.registered = (width, height, divisor, callback_ptr, param)
+
+        def remove_raw_video_callback(self):
+            self.removed = True
+
+    config = SimpleNamespace(
+        video=SimpleNamespace(
+            base_width=1920,
+            base_height=1080,
+            output_size=(1920, 1080),
+            fps=60,
+        ),
+        general=SimpleNamespace(preview_fps=30),
+    )
+    runtime = native_runtime.NativeObsRuntime(config)
+    runtime.native = FakeNative()
+    monkeypatch.setattr(native_runtime, "PreviewBridge", FakeBridge)
+
+    runtime._install_preview_callback()
+
+    assert runtime.native.registered[:3] == (1280, 720, 2)
+    assert runtime._bridge.width == 1280
+    assert runtime._bridge.height == 720
+    assert runtime._remove_preview_callback() is True
+    assert runtime.native.removed is True
+    assert runtime._bridge is None
