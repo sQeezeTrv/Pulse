@@ -40,6 +40,7 @@ class Studio(QObject):
         self.collection_name = config.ui.last_collection or DEFAULT_COLLECTION
         self.restart_required = False
         self._loading = False
+        self._shutdown_started = False
 
     # ==================================================================
     # Запуск / остановка
@@ -75,6 +76,11 @@ class Studio(QObject):
             raise
 
     def shutdown(self) -> None:
+        # Teardown touches native libobs objects and must run only once.
+        if self._shutdown_started:
+            return
+        self._shutdown_started = True
+
         # A failure in one subsystem must not prevent the remaining native
         # resources (especially libobs itself) from being shut down.
         steps = []
