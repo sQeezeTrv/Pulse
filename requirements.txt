@@ -3,3 +3,4 @@ pylibobs>=33.0
 qtawesome>=1.3
 psutil>=5.9
 platformdirs>=4.0
+-e .
