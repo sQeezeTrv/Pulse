@@ -127,3 +127,39 @@ def test_apply_config_updates_only_the_capture_device_that_changed(monkeypatch):
 
     assert desktop.update_calls == [{"device_id": "new-device"}]
     assert mic.update_calls == []
+
+
+class ClaimSource:
+    def __init__(self, name):
+        self.name = name
+        self._ptr = object()
+        self.disposed = False
+
+
+def test_claim_disposes_sources_with_invalid_channel_keys(monkeypatch):
+    manager = make_manager()
+    source = ClaimSource("Desktop")
+    monkeypatch.setattr(audio, "dispose_source", lambda item: setattr(item, "disposed", True))
+    monkeypatch.setattr(audio, "get_lib", lambda: SimpleNamespace(obs_set_output_source=lambda *_: None))
+
+    manager.claim([source], {"not-a-channel": "Desktop"})
+
+    assert manager._globals == {}
+    assert source.disposed
+
+
+def test_claim_releases_previous_source_when_channel_key_aliases(monkeypatch):
+    manager = make_manager()
+    first, second = ClaimSource("First"), ClaimSource("Second")
+    assigned = []
+    monkeypatch.setattr(audio, "dispose_source", lambda item: setattr(item, "disposed", True))
+    monkeypatch.setattr(audio, "get_lib", lambda: SimpleNamespace(
+        obs_set_output_source=lambda channel, ptr: assigned.append((channel, ptr))
+    ))
+
+    manager.claim([first, second], {"1": "First", "01": "Second"})
+
+    assert manager._globals == {1: second}
+    assert first.disposed
+    assert not second.disposed
+    assert len(assigned) == 2
