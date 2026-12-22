@@ -1239,6 +1239,7 @@ pulse_engine_result_t pulse_engine_source_duplicate(
 
     handle = calloc(1, sizeof(*handle));
     if (handle == NULL) {
+        obs_source_remove(duplicate);
         obs_source_release(duplicate);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
@@ -1270,6 +1271,7 @@ pulse_engine_result_t pulse_engine_source_load_json(
         return PULSE_ENGINE_ERROR_STARTUP_FAILED;
     handle = calloc(1, sizeof(*handle));
     if (handle == NULL) {
+        obs_source_remove(source);
         obs_source_release(source);
         return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
     }
