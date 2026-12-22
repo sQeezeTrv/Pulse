@@ -395,9 +395,11 @@ class SceneCollection(QObject):
         ref.item.remove()
         if self._selected == ref.id:
             self._selected = None
-        self._collect_unused_sources()
+        # Let AudioManager detach meters/faders and drop its borrowed-source
+        # refs before the owning source is marked removed and released.
         self.items_changed.emit()
         self.selection_changed.emit()
+        self._collect_unused_sources()
         self.changed.emit()
 
     def rename_source(self, ref: ItemRef, new_name: str) -> bool:
@@ -645,10 +647,12 @@ class SceneCollection(QObject):
         for scene in list(self._scenes.values()):
             scene.release()
         self._scenes.clear()
+        # Refresh the mixer while source owners are still alive: its meters
+        # and faders detach first, then we release the collection's source refs.
+        self.items_changed.emit()
         for source in self._sources.values():
             dispose_source(source)
         self._sources.clear()
-        self.items_changed.emit()          # микшер отпускает ссылки на удалённые источники
         gc.collect()
         for _ in range(10):                # дождаться реального уничтожения, иначе имена ещё заняты
             if not lib.obs_wait_for_destroy_queue():
