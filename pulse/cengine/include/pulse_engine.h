@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PULSE_ENGINE_ABI_VERSION 6u
+#define PULSE_ENGINE_ABI_VERSION 7u
 
 #if defined(_WIN32)
 #  if defined(PULSE_ENGINE_BUILD)
@@ -340,6 +340,9 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_count(
     pulse_engine_t *engine, uint32_t *out_count);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_get(
     pulse_engine_t *engine, uint32_t index, pulse_source_t **out_source);
+/* Query a source name without exposing or transferring a libobs reference. */
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_source_name_exists(
+    pulse_engine_t *engine, const char *name, int *out_exists);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_save_sources_json(
     pulse_engine_t *engine, char *buffer, size_t capacity);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_load_sources_json(
