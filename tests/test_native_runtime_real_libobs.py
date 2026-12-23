@@ -59,3 +59,52 @@ def test_native_runtime_receives_real_libobs_frame():
         runtime.shutdown()
     assert not runtime.started
     assert runtime.native is None
+
+@pytest.mark.skipif(
+    os.environ.get("PULSE_RUN_REAL_LIBOBS_TEST") != "1",
+    reason="requires system libobs, OBS modules, Xvfb and compiled C Engine",
+)
+def test_native_studio_builds_scene_collection_on_real_libobs(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from pulse.config import AppConfig
+    from pulse.engine.studio import Studio
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    app = QApplication.instance() or QApplication([])
+    config = AppConfig()
+    config.video.base_width = 640
+    config.video.base_height = 360
+    config.video.output_height = 360
+    config.video.fps = 30
+    config.general.preview_fps = 15
+    config.sanitize()
+
+    studio = Studio(config)
+    try:
+        studio.start()
+        assert studio.runtime.started
+        assert studio.scenes is not None
+        assert studio.scenes.current_scene is not None
+        assert studio.scenes.scene_names()
+        assert studio.audio is not None
+        assert studio.outputs is not None
+
+        deadline = time.monotonic() + 8.0
+        frame = None
+        while time.monotonic() < deadline:
+            app.processEvents()
+            frame = studio.runtime.take_frame()
+            if frame is not None:
+                break
+            time.sleep(0.02)
+        assert frame is not None, "Studio started but Qt handoff received no libobs frame"
+    finally:
+        studio.shutdown()
+
+    assert not studio.runtime.started
+    assert studio.runtime.native is None
+
