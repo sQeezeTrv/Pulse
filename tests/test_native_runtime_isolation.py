@@ -232,7 +232,7 @@ def test_native_duplicate_item_removes_clone_when_attach_fails(monkeypatch):
     collection = native_scenes.NativeSceneCollection(engine, (1920, 1080))
     collection._scenes = {"Scene": FakeScene()}
     collection._current = "Scene"
-    monkeypatch.setattr(native_scenes, "unique_name", lambda name, _extra: name)
+    monkeypatch.setattr(native_scenes, "unique_name", lambda name, _extra, **_kwargs: name)
     monkeypatch.setattr(collection, "_attach", lambda _scene, _source: None)
 
     assert collection.duplicate_item(ref) is None
