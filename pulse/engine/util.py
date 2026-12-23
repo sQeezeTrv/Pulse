@@ -9,7 +9,7 @@ def name_taken(name: str, engine) -> bool:
 
 
 def unique_name(
-    base: str, extra: set[str] | None = None, *, engine=None
+    base: str, extra: set[str] | None = None, *, engine
 ) -> str:
     base = base.strip() or "Без названия"
     taken = extra or set()
