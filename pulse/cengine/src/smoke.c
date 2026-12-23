@@ -16,6 +16,7 @@ int main(void)
     pulse_engine_result_t result;
     pulse_engine_media_config_t media;
     char version[64];
+    uint32_t encoder_caps = 0;
 
     if (pulse_engine_get_abi_version() != PULSE_ENGINE_ABI_VERSION) {
         fprintf(stderr, "C Engine ABI version mismatch\\n");
@@ -54,6 +55,14 @@ int main(void)
         pulse_engine_destroy(second);
         pulse_engine_destroy(first);
         return fail("start first", result);
+    }
+
+    /* Encoder capabilities are unavailable until OBS modules are loaded. */
+    result = pulse_engine_encoder_get_caps(first, "obs_x264", &encoder_caps);
+    if (result != PULSE_ENGINE_ERROR_INVALID_STATE) {
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("reject encoder capability query before module loading", result);
     }
 
     /* Media setup must precede plugin loading. */
