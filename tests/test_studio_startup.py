@@ -93,7 +93,7 @@ def test_shutdown_attempts_all_cleanup_steps_after_failures(monkeypatch, caplog)
         "ui": type("UI", (), {"last_collection": "default"})(),
         "audio": object(),
     })()
-    studio = studio_module.Studio(config)
+    studio = studio_module.Studio(config, runtime=FakeRuntime(config))
     events = []
 
     class Component:
