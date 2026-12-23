@@ -534,7 +534,7 @@ def test_native_engine_passes_discovered_modules_through_c_abi(monkeypatch, tmp_
         "skipped": 0, "failed": 0,
     }
 
-def test_native_audio_refresh_uses_native_catalog_without_pylibobs(monkeypatch):
+def test_native_audio_refresh_reads_flags_from_native_source_handle(monkeypatch):
     pytest.importorskip("PySide6")
     from PySide6.QtCore import QCoreApplication, QObject, Signal
 
@@ -543,40 +543,45 @@ def test_native_audio_refresh_uses_native_catalog_without_pylibobs(monkeypatch):
     from pulse.engine import catalog
     from pulse.engine.native_audio import NativeAudioManager
 
+    class FakeSource:
+        uuid = "audio-source-uuid"
+        id = "test_audio_input"
+        name = "Test audio input"
+
+        def __init__(self):
+            self.flags_reads = 0
+
+        @property
+        def output_flags(self):
+            self.flags_reads += 1
+            return 2
+
     class FakeScenes(QObject):
         items_changed = Signal()
 
+        def __init__(self, source):
+            super().__init__()
+            self.source = source
+
         def items(self):
-            return [SimpleNamespace(
-                is_scene=False,
-                source=SimpleNamespace(
-                    uuid="audio-source-uuid",
-                    id="test_audio_input",
-                    name="Test audio input",
-                ),
-            )]
+            return [SimpleNamespace(is_scene=False, source=self.source)]
 
     class FakeEngine:
-        def __init__(self):
-            self.catalog_calls = []
-
-        def catalog(self, category):
-            self.catalog_calls.append(category)
-            if category == "input":
-                return [{"id": "test_audio_input", "name": "Test audio input", "flags": 2}]
-            return []
+        @staticmethod
+        def catalog(_category):
+            raise AssertionError("Native audio refresh must not enumerate legacy catalogs")
 
     monkeypatch.setattr(
         catalog, "_legacy_bindings",
         lambda: (_ for _ in ()).throw(AssertionError("legacy pylibobs path used")),
     )
-    engine = FakeEngine()
+    source = FakeSource()
     manager = NativeAudioManager(
-        FakeScenes(), SimpleNamespace(), engine
+        FakeScenes(source), SimpleNamespace(), FakeEngine()
     )
     created = []
-    manager._create_entry = lambda source, is_global: created.append(
-        (source.id, is_global)
+    manager._create_entry = lambda item, is_global: created.append(
+        (item.id, is_global)
     )
 
     try:
@@ -585,5 +590,5 @@ def test_native_audio_refresh_uses_native_catalog_without_pylibobs(monkeypatch):
         manager._poll_timer.stop()
 
     assert created == [("test_audio_input", False)]
-    assert engine.catalog_calls == ["input"]
+    assert source.flags_reads == 1
     assert app is not None
