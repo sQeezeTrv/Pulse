@@ -12,8 +12,10 @@ def _legacy_bindings():
     return OBSData, Source, ffi, get_lib
 
 
-def name_taken(name: str) -> bool:
-    """Есть ли в libobs публичный источник (сцена, вход, переход…) с таким именем."""
+def name_taken(name: str, engine=None) -> bool:
+    """Есть ли в libobs источник с таким именем, через активный backend."""
+    if engine is not None:
+        return bool(engine.source_name_exists(name))
     _, _, ffi, get_lib = _legacy_bindings()
     lib = get_lib()
     ptr = lib.obs_get_source_by_name(name.encode())
@@ -23,15 +25,17 @@ def name_taken(name: str) -> bool:
     return True
 
 
-def unique_name(base: str, extra: set[str] | None = None) -> str:
+def unique_name(
+    base: str, extra: set[str] | None = None, *, engine=None
+) -> str:
     base = base.strip() or "Без названия"
     taken = extra or set()
-    if not name_taken(base) and base not in taken:
+    if not name_taken(base, engine=engine) and base not in taken:
         return base
     index = 2
     while True:
         candidate = f"{base} {index}"
-        if not name_taken(candidate) and candidate not in taken:
+        if not name_taken(candidate, engine=engine) and candidate not in taken:
             return candidate
         index += 1
 
