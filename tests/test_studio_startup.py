@@ -128,7 +128,7 @@ def test_shutdown_is_idempotent(monkeypatch):
         "ui": type("UI", (), {"last_collection": "default"})(),
         "audio": object(),
     })()
-    studio = studio_module.Studio(config)
+    studio = studio_module.Studio(config, runtime=FakeRuntime(config))
     events = []
 
     class Component:
