@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
@@ -92,10 +93,10 @@ class OutputStats:
 @dataclass(eq=False)
 class _Job:
     kind: str                       # "record" | "stream"
-    output: Output
-    video_encoder: VideoEncoder
-    audio_encoder: AudioEncoder
-    service: Service | None = None
+    output: Any
+    video_encoder: Any
+    audio_encoder: Any
+    service: Any | None = None
     path: str = ""
     state: str = STATE_STARTING
     started_signal: bool = False
@@ -150,31 +151,7 @@ class OutputManager(QObject):
             return OutputStats(state=job.state, seconds=seconds, kbps=job.kbps)
 
     # ------------------------------------------------------------------
-    # Запись
-    # ------------------------------------------------------------------
-
-    def start_recording(self) -> bool:
-        from pylibobs import Output
-
-        if "record" in self._jobs:
-            return False
-        rec = self.config.record
-        path = self._record_path(rec.directory, rec.filename, rec.format)
-        if path is None:
-            self.error.emit("Не удалось создать каталог для записей. Проверьте путь в настройках.")
-            return False
-        output_id = _RECORD_OUTPUTS.get(rec.format, "ffmpeg_muxer")
-        output = venc = aenc = None
-        try:
-            output = Output.create(output_id, "Pulse: запись", {"path": str(path)})
-            venc, aenc = self._make_encoders(rec.encoder, "record")
-            output.set_video_encoder(venc)
-            output.set_audio_encoder(aenc, 0)
-            return self._launch(_Job("record", output, venc, aenc, path=str(path)))
-        except Exception as exc:
-            self._release_objects(output, venc, aenc)
-            self.error.emit(f"Не удалось подготовить запись: {exc}")
-            return False
+    # Shared path handling
 
     @staticmethod
     def _record_path(directory: str, template: str, extension: str) -> Path | None:
@@ -192,73 +169,7 @@ class OutputManager(QObject):
         return candidate
 
     # ------------------------------------------------------------------
-    # Трансляция
-    # ------------------------------------------------------------------
-
-    def start_streaming(self) -> bool:
-        from pylibobs import Output, Service
-
-        if "stream" in self._jobs:
-            return False
-        stream = self.config.stream
-        server = stream.server.strip()
-        if not server or server == "rtmp://":
-            self.error.emit("Укажите сервер трансляции в Настройки → Трансляция.")
-            return False
-        if not stream.key.strip():
-            self.error.emit("Укажите ключ трансляции в Настройки → Трансляция.")
-            return False
-        service = output = venc = aenc = None
-        try:
-            service = Service.create("rtmp_custom", "Pulse: сервис", {
-                "server": server, "key": stream.key.strip(), "use_auth": False,
-            })
-            output = Output.create("rtmp_output", "Pulse: трансляция")
-            venc, aenc = self._make_encoders(stream.encoder, "stream")
-            output.set_video_encoder(venc)
-            output.set_audio_encoder(aenc, 0)
-            output.set_service(service)
-            if stream.reconnect:
-                output.set_reconnect_settings(stream.max_retries, stream.retry_delay)
-            else:
-                output.set_reconnect_settings(0, stream.retry_delay)
-            return self._launch(_Job("stream", output, venc, aenc, service=service))
-        except Exception as exc:
-            self._release_objects(output, venc, aenc, service)
-            self.error.emit(f"Не удалось подготовить трансляцию: {exc}")
-            return False
-
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _make_encoders(cfg: EncoderConfig, label: str) -> tuple[VideoEncoder, AudioEncoder]:
-        from pylibobs import AudioEncoder, VideoEncoder
-
-        candidates = video_encoder_candidates(cfg.video_encoder)
-        venc = None
-        encoder_id = ""
-        for index, candidate in enumerate(candidates):
-            try:
-                venc = VideoEncoder.create(
-                    candidate, f"Pulse: видео ({label})",
-                    video_encoder_settings(candidate, cfg),
-                )
-                encoder_id = candidate
-                break
-            except Exception:
-                if index + 1 == len(candidates):
-                    raise
-                log.exception("Кодировщик %s не запустился; пробуем следующий H.264 вариант", candidate)
-        if venc is None:
-            raise RuntimeError("Не удалось создать видеокодировщик H.264.")
-        log.info("Видеокодировщик для %s: %s", label, encoder_id)
-        try:
-            aenc = AudioEncoder.create(cfg.audio_encoder, f"Pulse: звук ({label})",
-                                       {"bitrate": cfg.audio_bitrate}, 0)
-        except Exception:
-            venc.release()
-            raise
-        return venc, aenc
+    # Backend-specific start/stop operations live in NativeOutputManager.
 
     def _launch(self, job: _Job) -> bool:
         output = job.output
