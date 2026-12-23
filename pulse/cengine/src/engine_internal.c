@@ -58,15 +58,10 @@ bool is_qt_frontend_module(const char *name)
     return false;
 }
 
-;
 
-;
 
-;
 
-;
 
-;
 
 void meter_updated(
     void *param, const float magnitude[MAX_AUDIO_CHANNELS],
