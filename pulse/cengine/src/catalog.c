@@ -184,31 +184,14 @@ pulse_engine_result_t pulse_engine_scene_get(
     pulse_engine_t *engine, uint32_t index, pulse_scene_t **out_scene)
 {
     pulse_scene_t *scene;
-    pulse_scene_t *handle;
-    obs_scene_t *scene_ref;
-
     if (engine == NULL || out_scene == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     *out_scene = NULL;
     for (scene = engine->scenes; scene != NULL && index > 0; scene = scene->next)
         --index;
-    if (scene == NULL || scene->ptr == NULL)
+    if (scene == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
-
-    scene_ref = obs_scene_get_ref(scene->ptr);
-    if (scene_ref == NULL)
-        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
-    handle = calloc(1, sizeof(*handle));
-    if (handle == NULL) {
-        obs_scene_release(scene_ref);
-        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
-    }
-
-    handle->owner = engine;
-    handle->ptr = scene_ref;
-    handle->next = engine->scenes;
-    engine->scenes = handle;
-    *out_scene = handle;
+    *out_scene = scene;
     return PULSE_ENGINE_OK;
 }
 
@@ -229,33 +212,17 @@ pulse_engine_result_t pulse_engine_source_get(
     pulse_engine_t *engine, uint32_t index, pulse_source_t **out_source)
 {
     pulse_source_t *source;
-    pulse_source_t *handle;
-    obs_source_t *source_ref;
-
     if (engine == NULL || out_source == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     *out_source = NULL;
     for (source = engine->sources; source != NULL && index > 0; source = source->next)
         --index;
-    if (source == NULL || source->ptr == NULL)
+    if (source == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
-
-    source_ref = obs_source_get_ref(source->ptr);
-    if (source_ref == NULL)
-        return PULSE_ENGINE_ERROR_STARTUP_FAILED;
-    handle = calloc(1, sizeof(*handle));
-    if (handle == NULL) {
-        obs_source_release(source_ref);
-        return PULSE_ENGINE_ERROR_OUT_OF_MEMORY;
-    }
-
-    handle->owner = engine;
-    handle->ptr = source_ref;
-    handle->next = engine->sources;
-    engine->sources = handle;
-    *out_source = handle;
+    *out_source = source;
     return PULSE_ENGINE_OK;
 }
+
 
 
 pulse_engine_result_t pulse_engine_source_name_exists(
