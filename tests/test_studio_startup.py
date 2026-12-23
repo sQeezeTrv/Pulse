@@ -138,6 +138,8 @@ def test_shutdown_is_idempotent(monkeypatch):
         def cleanup(self):
             events.append(self.name)
 
+        shutdown = cleanup
+
     studio.outputs = type("Outputs", (), {
         "stop_all_blocking": Component("outputs").cleanup,
     })()
