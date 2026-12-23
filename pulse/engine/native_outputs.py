@@ -27,7 +27,7 @@ class NativeOutputManager(OutputManager):
         available = {
             item["id"] for item in self.engine.catalog("encoder")
             if int(item["flags"]) == 1
-            and (self.engine.encoder_caps(item["id"]) & 0x9) == 0
+            and (self.engine.encoder_caps(item["id"]) & self.engine.ENCODER_CAP_HIDDEN) == 0
         }
         priority = (
             "obs_nvenc_h264_tex",
