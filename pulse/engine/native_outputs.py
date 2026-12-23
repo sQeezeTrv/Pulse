@@ -6,10 +6,10 @@ import logging
 import time
 
 from pulse.engine.outputs import (
-    OutputManagerBase, _Job, _RECORD_OUTPUTS, STATE_ACTIVE, STATE_RECONNECTING,
-    STATE_STARTING, STATE_STOPPING, START_TIMEOUT_SECONDS, STOP_TIMEOUT_SECONDS,
-    video_encoder_settings,
+    OutputManagerBase, _Job, _RECORD_OUTPUTS,
+    START_TIMEOUT_SECONDS, STOP_TIMEOUT_SECONDS, video_encoder_settings,
 )
+from pulse.engine.states import STATE_ACTIVE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING
 from pulse.native_engine import NativeEngine
 
 log = logging.getLogger(__name__)
