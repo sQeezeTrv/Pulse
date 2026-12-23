@@ -206,7 +206,7 @@ pulse_engine_result_t pulse_engine_source_save_json(
     return copied ? PULSE_ENGINE_OK : PULSE_ENGINE_ERROR_BUFFER_TOO_SMALL;
 }
 
-static obs_data_t *settings_from_json(const char *settings_json)
+obs_data_t *settings_from_json(const char *settings_json)
 {
     return settings_json != NULL ? obs_data_create_from_json(settings_json) : obs_data_create();
 }
