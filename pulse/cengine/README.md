@@ -79,6 +79,29 @@ cmake --build build/cengine --parallel
 ctest --test-dir build/cengine --output-on-failure
 ```
 
+Установка библиотеки, заголовка и CMake package:
+
+```bash
+cmake --install build/cengine --prefix /usr/local
+```
+
+После установки другой CMake-проект может подключить движок без ручного указания
+путей к заголовку и библиотеке:
+
+```cmake
+find_package(PulseCEngine CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE Pulse::pulse_cengine)
+```
+
+В C-коде подключается публичный заголовок:
+
+```c
+#include <pulse/pulse_engine.h>
+```
+
+Пакет экспортирует target `Pulse::pulse_cengine`; внутренние исходники и
+приватные структуры C Engine не устанавливаются как публичный API.
+
 Для проверки Python host adapter и регрессионных тестов:
 
 ```bash
