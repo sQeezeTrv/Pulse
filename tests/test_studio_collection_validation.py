@@ -1,6 +1,7 @@
 """Regression tests for safe scene-collection file handling."""
 
 import pytest
+from types import SimpleNamespace
 
 from pulse.engine.studio import Studio
 
@@ -47,7 +48,7 @@ def test_failed_collection_switch_restores_previous_scene_and_audio_state(monkey
 
     config = AppConfig()
     config.ui.last_collection = "old"
-    studio = Studio(config)
+    studio = Studio(config, runtime=SimpleNamespace())
     target = tmp_path / "target.json"
     target.write_text('{"sources": [], "current_scene": "target"}', encoding="utf-8")
     monkeypatch.setattr(
