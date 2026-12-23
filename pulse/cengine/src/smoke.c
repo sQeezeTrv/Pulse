@@ -1,7 +1,29 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "pulse_engine.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
+
+static void count_video_frame(void *param, const void *frame)
+{
+    atomic_uint *counter = param;
+    if (counter != NULL && frame != NULL)
+        atomic_fetch_add_explicit(counter, 1u, memory_order_relaxed);
+}
+
+static int wait_for_video_frames(atomic_uint *counter)
+{
+    const struct timespec delay = {0, 10 * 1000 * 1000};
+    for (unsigned int attempt = 0; attempt < 200; attempt++) {
+        if (atomic_load_explicit(counter, memory_order_relaxed) >= 3u)
+            return 1;
+        (void)nanosleep(&delay, NULL);
+    }
+    return atomic_load_explicit(counter, memory_order_relaxed) >= 3u;
+}
 
 static int fail(const char *step, pulse_engine_result_t result)
 {
@@ -17,6 +39,7 @@ int main(void)
     pulse_engine_media_config_t media;
     char version[64];
     uint32_t encoder_caps = 0;
+    atomic_uint preview_frames = ATOMIC_VAR_INIT(0);
 
     if (pulse_engine_get_abi_version() != PULSE_ENGINE_ABI_VERSION) {
         fprintf(stderr, "C Engine ABI version mismatch\\n");
@@ -97,6 +120,61 @@ int main(void)
 
     printf("Pulse C Engine ABI: %u\n", pulse_engine_get_abi_version());
     printf("libobs version: %s\n", version);
+
+    /*
+     * Exercise the real libobs video output and raw callback path. CI runs
+     * this under Xvfb with software GL; no OBS source plugin is required.
+     */
+    memset(&media, 0, sizeof(media));
+    media.struct_size = (uint32_t)sizeof(media);
+    media.graphics_module = "libobs-opengl";
+    media.base_width = 320;
+    media.base_height = 180;
+    media.output_width = 320;
+    media.output_height = 180;
+    media.fps_num = 30;
+    media.fps_den = 1;
+    media.sample_rate = 48000;
+    media.scale_type = PULSE_ENGINE_SCALE_BILINEAR;
+    media.speakers = PULSE_ENGINE_SPEAKERS_STEREO;
+    media.nix_platform = PULSE_ENGINE_NIX_PLATFORM_X11_EGL;
+
+    result = pulse_engine_configure_media(first, &media);
+    if (result != PULSE_ENGINE_OK) {
+        (void)pulse_engine_shutdown(first);
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("configure real libobs video output", result);
+    }
+
+    result = pulse_engine_add_raw_video_callback(
+        first, 160, 90, 1, count_video_frame, &preview_frames);
+    if (result != PULSE_ENGINE_OK) {
+        (void)pulse_engine_shutdown(first);
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("register real libobs raw video callback", result);
+    }
+
+    if (!wait_for_video_frames(&preview_frames)) {
+        (void)pulse_engine_remove_raw_video_callback(first);
+        (void)pulse_engine_shutdown(first);
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        fprintf(stderr, "libobs raw video callback did not receive frames\n");
+        return 1;
+    }
+
+    printf("libobs raw video callback frames: %u\n",
+           atomic_load_explicit(&preview_frames, memory_order_relaxed));
+
+    result = pulse_engine_remove_raw_video_callback(first);
+    if (result != PULSE_ENGINE_OK) {
+        (void)pulse_engine_shutdown(first);
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("remove real libobs raw video callback", result);
+    }
 
     result = pulse_engine_shutdown(first);
     if (result != PULSE_ENGINE_OK) {
