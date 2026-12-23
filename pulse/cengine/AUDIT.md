@@ -438,3 +438,26 @@ run `51210936736` passed on commit
 `aec267db7b7afcffadde65f9becabdd7cf218d9a`; the real libobs integration tests
 reported **2 passed in 1.67s**, and both CI jobs succeeded.
 
+## 20. Native scene and input-source lifecycle integration
+
+The real-libobs Studio integration test now exercises more than startup:
+- creates and renames a second scene using C-backed global name lookup;
+- attaches that scene as a nested scene item, checks its native source wrapper,
+  removes the item, then removes the nested scene;
+- discovers an available simple video input type (`color_source` or
+  `image_source`), obtains native defaults, creates the source through the C ABI,
+  attaches it to the active scene, validates its identity/name, and removes it;
+- receives a real libobs frame through the preview bridge and verifies the Qt
+  image handoff before shutting Studio down.
+
+GitHub Actions run `51211339179` passed on commit
+`e3c804dd0846f979a971fe29dfefdbef8ed7f855`. The real libobs/Studio integration
+reported **2 passed in 1.71s**, the C Engine build and raw callback smoke test
+passed, and the Python regression job passed. This now covers actual scene and
+basic input-source creation/removal on the native backend, not just the frame
+transport path.
+
+Remaining validation: target system libobs 33 on CachyOS, real Wayland/PipeWire
+capture devices, physical audio I/O, sustained preview stability, and recording
+or streaming outputs.
+
