@@ -106,6 +106,8 @@ def test_shutdown_attempts_all_cleanup_steps_after_failures(monkeypatch, caplog)
             if self.fails:
                 raise RuntimeError(self.name)
 
+        shutdown = cleanup
+
     studio.outputs = type("Outputs", (), {
         "stop_all_blocking": Component("outputs", fails=True).cleanup,
     })()
