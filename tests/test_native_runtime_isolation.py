@@ -17,6 +17,7 @@ def test_native_runtime_import_does_not_load_pylibobs():
         "import pulse.engine.native_runtime; "
         "import pulse.engine.native_audio; "
         "import pulse.engine.native_outputs; "
+        "import pulse.engine.native_scenes; "
         "import pulse.ui.dialogs.settings; "
         "import pulse.ui.main_window; "
         "assert 'pylibobs' not in sys.modules"
