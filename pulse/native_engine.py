@@ -876,6 +876,10 @@ _RawVideoCallback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
 class NativeEngine:
     """Owner of one process-global libobs context through Pulse C ABI."""
 
+    ENCODER_CAP_DEPRECATED = 1 << 0
+    ENCODER_CAP_INTERNAL = 1 << 3
+    ENCODER_CAP_HIDDEN = ENCODER_CAP_DEPRECATED | ENCODER_CAP_INTERNAL
+
     raw_video_callback_type = _RawVideoCallback
 
     def __init__(self, *, libobs_path: str | None = None, library_path: str | None = None):
