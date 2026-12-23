@@ -96,6 +96,28 @@ pulse_engine_result_t pulse_engine_type_get(
     return PULSE_ENGINE_OK;
 }
 
+pulse_engine_result_t pulse_engine_encoder_get_caps(
+    pulse_engine_t *engine, const char *type_id, uint32_t *out_caps)
+{
+    size_t index = 0;
+    const char *registered_id = NULL;
+
+    if (engine == NULL || type_id == NULL || type_id[0] == '\\0' || out_caps == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
+        return PULSE_ENGINE_ERROR_INVALID_STATE;
+
+    while (obs_enum_encoder_types(index, &registered_id)) {
+        if (strcmp(registered_id, type_id) == 0) {
+            *out_caps = obs_get_encoder_caps(type_id);
+            return PULSE_ENGINE_OK;
+        }
+        ++index;
+    }
+
+    return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+}
+
 pulse_engine_result_t pulse_engine_input_type_count(
     pulse_engine_t *engine, uint32_t *out_count)
 {
