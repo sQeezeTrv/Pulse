@@ -320,5 +320,6 @@ native-настройки могли показывать служебные и 
 теперь отбрасывают deprecated/internal encoders тем же правилом, что legacy
 backend.
 
-Добавлен unit test для ctypes-вызова новой функции. CMake build и runtime
-проверка на libobs пока не выполнялись.
+Добавлены unit test для ctypes-вызова новой функции и C smoke-проверка,
+что запрос capability отклоняется до загрузки OBS-модулей. CMake build и
+runtime-проверка на libobs пока не выполнялись.
