@@ -1,4 +1,3 @@
 # Install Pulse and its declared runtime dependencies.
-# pylibobs is optional; use the [legacy] extra only when explicitly testing
-# the legacy Python backend. The native backend loads system libobs directly.
+# The application uses the native Pulse C Engine and system libobs.
 -e .
