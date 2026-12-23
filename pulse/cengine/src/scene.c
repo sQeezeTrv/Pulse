@@ -483,7 +483,11 @@ pulse_engine_result_t pulse_engine_scene_get_item_transform(
     transform->alignment = obs_sceneitem_get_alignment(item);
     transform->bounds_type = (int32_t)obs_sceneitem_get_bounds_type(item);
     transform->bounds_alignment = obs_sceneitem_get_bounds_alignment(item);
+#ifdef PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP
     transform->bounds_crop = obs_sceneitem_get_bounds_crop(item) ? 1 : 0;
+#else
+    transform->bounds_crop = 0;
+#endif
     transform->bounds_width = bounds.x;
     transform->bounds_height = bounds.y;
     transform->crop_left = crop.left;
@@ -526,7 +530,9 @@ pulse_engine_result_t pulse_engine_scene_set_item_transform(
     obs_sceneitem_set_alignment(item, transform->alignment);
     obs_sceneitem_set_bounds_type(item, (enum obs_bounds_type)transform->bounds_type);
     obs_sceneitem_set_bounds_alignment(item, transform->bounds_alignment);
+#ifdef PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP
     obs_sceneitem_set_bounds_crop(item, transform->bounds_crop != 0);
+#endif
     obs_sceneitem_set_bounds(item, &bounds);
     obs_sceneitem_set_crop(item, &crop);
     return PULSE_ENGINE_OK;
