@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            build-essential cmake pkg-config libobs-dev
+            build-essential cmake pkg-config libobs-dev xvfb libgl1-mesa-dri
 
       - name: Configure and build C Engine
         run: |
@@ -28,7 +28,7 @@ jobs:
           cmake --build build/cengine --parallel
 
       - name: Run C lifecycle smoke test
-        run: ctest --test-dir build/cengine --output-on-failure
+        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ctest --test-dir build/cengine --output-on-failure
 
       - name: Verify installed CMake package
         run: |
