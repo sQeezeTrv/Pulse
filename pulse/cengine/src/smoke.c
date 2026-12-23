@@ -35,6 +35,7 @@ int main(void)
 {
     pulse_engine_t *first = NULL;
     pulse_engine_t *second = NULL;
+    pulse_scene_t *name_probe = NULL;
     pulse_engine_result_t result;
     pulse_engine_media_config_t media;
     char version[64];
@@ -167,6 +168,56 @@ int main(void)
 
     printf("libobs raw video callback frames: %u\n",
            atomic_load_explicit(&preview_frames, memory_order_relaxed));
+
+    result = pulse_engine_scene_create(first, "Pulse C Engine Name Probe", &name_probe);
+    if (result != PULSE_ENGINE_OK) {
+        (void)pulse_engine_remove_raw_video_callback(first);
+        (void)pulse_engine_shutdown(first);
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("create source-name probe scene", result);
+    }
+
+    {
+        int exists = 0;
+        result = pulse_engine_source_name_exists(
+            first, "Pulse C Engine Name Probe", &exists);
+        if (result != PULSE_ENGINE_OK || !exists) {
+            (void)pulse_engine_scene_remove(name_probe);
+            (void)pulse_engine_remove_raw_video_callback(first);
+            (void)pulse_engine_shutdown(first);
+            pulse_engine_destroy(second);
+            pulse_engine_destroy(first);
+            if (result != PULSE_ENGINE_OK)
+                return fail("query existing source name", result);
+            fprintf(stderr, "libobs source-name query missed an existing scene\n");
+            return 1;
+        }
+
+        result = pulse_engine_source_name_exists(
+            first, "Pulse C Engine Missing Probe", &exists);
+        if (result != PULSE_ENGINE_OK || exists) {
+            (void)pulse_engine_scene_remove(name_probe);
+            (void)pulse_engine_remove_raw_video_callback(first);
+            (void)pulse_engine_shutdown(first);
+            pulse_engine_destroy(second);
+            pulse_engine_destroy(first);
+            if (result != PULSE_ENGINE_OK)
+                return fail("query missing source name", result);
+            fprintf(stderr, "libobs source-name query reported a missing scene\n");
+            return 1;
+        }
+    }
+
+    result = pulse_engine_scene_remove(name_probe);
+    name_probe = NULL;
+    if (result != PULSE_ENGINE_OK) {
+        (void)pulse_engine_remove_raw_video_callback(first);
+        (void)pulse_engine_shutdown(first);
+        pulse_engine_destroy(second);
+        pulse_engine_destroy(first);
+        return fail("remove source-name probe scene", result);
+    }
 
     result = pulse_engine_remove_raw_video_callback(first);
     if (result != PULSE_ENGINE_OK) {
