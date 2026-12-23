@@ -405,3 +405,34 @@ capture devices, physical audio devices, actual window painting on a desktop, or
 recording/RTMP outputs. A further integration test now exercises full `Studio`
 construction and native scene/audio/output manager startup on the same real backend.
 
+## 19. Backend-neutral source-name lookup and full Studio startup
+
+A real Native backend startup exposed a remaining `pylibobs` dependency: the
+shared `unique_name()` helper called `obs_get_source_by_name()` through CFFI even
+when used by `NativeSceneCollection` and `NativeAudioManager`. The helper now
+accepts the active backend, and native scene/audio/UI call sites route the query
+through the C ABI instead.
+
+Added `pulse_engine_source_name_exists()` to the public C ABI and
+`NativeEngine.source_name_exists()` to its ctypes adapter. The C implementation
+uses `obs_get_source_by_name()` and immediately releases the returned reference;
+no raw OBS pointer crosses the ABI. ABI version is now **7**.
+
+Coverage includes:
+- C smoke test: existing and missing global source-name lookup;
+- Python adapter test for the new ABI function;
+- backend-neutral `unique_name()` test proving native lookup does not import
+  `pylibobs`;
+- real libobs integration test that starts `Studio` with the Native backend,
+  creates its scene collection and audio/output managers, and receives a frame.
+
+GitHub Actions run `51210784529` passed on commit
+`dfce0d653f101fc3d2462b3eaccabe79008b6fbb`; the real libobs integration tests
+reported **2 passed in 2.01s**, and both CI jobs succeeded. This verifies Studio
+construction on Ubuntu/libobs 30.0.2 with the C backend and without installing
+`pylibobs`.
+
+The subsequent test revision additionally checks duplicate/rename scene-name
+handling through the new ABI, and the C query now rejects empty names. Those
+latest assertions are running in CI separately.
+
