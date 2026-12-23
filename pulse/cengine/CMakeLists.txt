@@ -15,6 +15,20 @@ include(FetchContent)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBOBS REQUIRED IMPORTED_TARGET libobs)
 
+include(CheckSymbolExists)
+set(CMAKE_REQUIRED_INCLUDES ${LIBOBS_INCLUDE_DIR} ${LIBOBS_INCLUDE_DIRS})
+set(CMAKE_REQUIRED_LIBRARIES PkgConfig::LIBOBS)
+check_symbol_exists(
+    obs_sceneitem_get_bounds_crop "obs.h"
+    PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_GET
+)
+check_symbol_exists(
+    obs_sceneitem_set_bounds_crop "obs.h"
+    PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_SET
+)
+unset(CMAKE_REQUIRED_INCLUDES)
+unset(CMAKE_REQUIRED_LIBRARIES)
+
 # Some libobs pkg-config files omit the nested include directory even though
 # the public headers are installed under <prefix>/include/obs.
 find_path(LIBOBS_INCLUDE_DIR
@@ -54,6 +68,10 @@ add_library(pulse_cengine SHARED
 )
 
 target_compile_definitions(pulse_cengine PRIVATE PULSE_ENGINE_BUILD)
+
+if(PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_GET AND PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_SET)
+    target_compile_definitions(pulse_cengine PRIVATE PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP)
+endif()
 set_target_properties(pulse_cengine PROPERTIES
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
