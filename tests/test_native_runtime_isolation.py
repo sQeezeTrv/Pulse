@@ -592,3 +592,24 @@ def test_native_audio_refresh_reads_flags_from_native_source_handle(monkeypatch)
     assert created == [("test_audio_input", False)]
     assert source.flags_reads == 1
     assert app is not None
+
+def test_native_engine_reads_encoder_capabilities_from_c_abi():
+    from pulse.native_engine import NativeEngine
+
+    class FakeLib:
+        @staticmethod
+        def pulse_engine_encoder_get_caps(handle, type_id, out_caps):
+            assert handle.value == 77
+            assert type_id == b"obs_x264"
+            out_caps._obj.value = 0x9
+            return 0
+
+    engine = NativeEngine.__new__(NativeEngine)
+    engine._lib = FakeLib()
+    engine._handle = ctypes.c_void_p(77)
+    engine._started = True
+    engine._check = lambda result: (_ for _ in ()).throw(
+        RuntimeError(f"unexpected C ABI error: {result}")
+    ) if result else None
+
+    assert engine.encoder_caps("obs_x264") == 0x9
