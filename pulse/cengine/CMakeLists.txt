@@ -94,8 +94,10 @@ enable_testing()
 add_test(NAME cengine_lifecycle_smoke COMMAND pulse_cengine_smoke)
 
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 install(TARGETS pulse_cengine
+    EXPORT PulseCEngineTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -103,4 +105,32 @@ install(TARGETS pulse_cengine
 
 install(FILES include/pulse_engine.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pulse
+)
+
+set(PULSE_CENGINE_INSTALL_CMAKEDIR
+    "${CMAKE_INSTALL_LIBDIR}/cmake/PulseCEngine"
+)
+
+configure_package_config_file(
+    cmake/PulseCEngineConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/PulseCEngineConfig.cmake"
+    INSTALL_DESTINATION "${PULSE_CENGINE_INSTALL_CMAKEDIR}"
+)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/PulseCEngineConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+
+install(EXPORT PulseCEngineTargets
+    FILE PulseCEngineTargets.cmake
+    NAMESPACE Pulse::
+    DESTINATION "${PULSE_CENGINE_INSTALL_CMAKEDIR}"
+)
+
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/PulseCEngineConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/PulseCEngineConfigVersion.cmake"
+    DESTINATION "${PULSE_CENGINE_INSTALL_CMAKEDIR}"
 )
