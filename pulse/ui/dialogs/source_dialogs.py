@@ -266,10 +266,7 @@ class FiltersDialog(QDialog):
 
     def _reload(self) -> None:
         self._release_filters()
-        self._filters = (
-            self._source.filters() if getattr(self._source, "_engine", None) is not None
-            else list_filters(self._source)
-        )
+        self._filters = self._source.filters()
         self.listing.blockSignals(True)
         self.listing.clear()
         for flt in self._filters:
