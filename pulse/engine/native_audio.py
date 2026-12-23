@@ -11,7 +11,7 @@ from pulse.engine.audio_base import (
     AudioEntry, AudioManagerBase, CHANNEL_DESKTOP, CHANNEL_MIC,
     DESKTOP_NAME, DESKTOP_TYPE, MIC_NAME, MIC_TYPE, SILENCE_DB, TRACK_COUNT, _db,
 )
-from pulse.engine.catalog import output_flags, source_has_audio
+from pulse.engine.catalog import source_has_audio
 from pulse.config import AudioConfig
 from pulse.engine.util import dispose_source, unique_name
 from pulse.native_engine import NativeEngine, NativeSource
@@ -179,7 +179,7 @@ class NativeAudioManager(AudioManagerBase):
             source = ref.source
             if ref.is_scene or source.uuid in seen:
                 continue
-            if source_has_audio(output_flags(source.id, engine=self.engine)):
+            if source_has_audio(source.output_flags):
                 seen.add(source.uuid)
                 wanted.append((source, False))
 
