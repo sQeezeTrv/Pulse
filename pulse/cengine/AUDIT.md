@@ -251,3 +251,21 @@ C Engine пропускает известные Qt frontend-only плагины
 **Не подтверждено runtime-тестом:** корректность путей на целевых системах,
 совместимость бинарников плагинов с выбранной libobs, поведение каждого
 плагина при инициализации и достаточность списка исключений.
+
+## 10. Установка и подключение внешним CMake host
+
+В CMake добавлен install/export package:
+- `PulseCEngineConfig.cmake` и version-файл устанавливаются в
+  `<prefix>/lib/cmake/PulseCEngine` (с учётом `GNUInstallDirs`);
+- библиотека экспортируется как target `Pulse::pulse_cengine`;
+- публичный заголовок устанавливается в `include/pulse/pulse_engine.h`.
+
+Добавлен отдельный consumer fixture в `tests/cmake_consumer/`. Скрипт
+`scripts/validate-native.sh` устанавливает собранную библиотеку во временный
+prefix, конфигурирует независимый CMake-проект через `find_package()` и
+собирает его. Это проверяет не только внутренний target, но и install/export
+контракт, которым будет пользоваться внешнее приложение.
+
+**Пока не подтверждено запуском:** корректность генерации/установки package
+на реальном CMake окружении. Consumer build добавлен в validation script,
+но сам скрипт здесь не выполнялся.
