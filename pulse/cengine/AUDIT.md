@@ -324,3 +324,23 @@ backend.
 скрытых кодировщиков в Native auto-selection и C smoke-проверка, что запрос
 capability отклоняется до загрузки OBS-модулей. CMake build и runtime-проверка
 на libobs пока не выполнялись.
+
+## 15. Удаление оставшейся eager pylibobs-зависимости из native scenes
+
+Native scene adapter импортировал общий `geometry.py`, а тот на уровне модуля
+импортировал `SceneItem` и FFI из `pylibobs`. Сам native-путь использует
+`NativeSceneItem.box()` и `NativeSceneItem.id`, поэтому legacy FFI нужен
+только для Python backend.
+
+Импорт `pylibobs` перенесён внутрь fallback-веток `item_box()` и `item_id()`.
+Также в `Studio` добавлена возможность внедрить готовый runtime, что позволяет
+тестировать операции с коллекциями без неявного создания legacy runtime.
+
+В Python CI:
+- `tests/test_native_runtime_isolation.py` и
+  `tests/test_studio_collection_validation.py` прошли: **27 passed**;
+- тест импорта теперь включает `pulse.engine.native_scenes`, чтобы ловить
+  повторное появление eager pylibobs import.
+
+Это подтверждает изоляцию импортов и выбранные regression paths, но не заменяет
+полный UI тест и реальный запуск Native backend.
