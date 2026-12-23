@@ -87,6 +87,7 @@ def test_apply_preview_fps_reinstalls_callback_without_resetting_video(monkeypat
     monkeypatch.setattr(
         runtime, "_install_preview_callback",
         lambda preview_fps=None: installed.append(preview_fps),
+        raising=False,
     )
 
     runtime.apply_preview_fps(15)
@@ -122,7 +123,7 @@ def test_apply_video_uses_new_output_fps_for_preview_divisor(monkeypatch):
     from pulse.config import VideoConfig
 
     runtime = make_runtime()
-    monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: True)
+    monkeypatch.setattr(runtime, "_remove_preview_callback", lambda: True, raising=False)
     monkeypatch.setattr(runtime, "_reset_video", lambda video: None, raising=False)
     installed = []
     monkeypatch.setattr(
