@@ -179,7 +179,7 @@ class NativeAudioManager(AudioManagerBase):
             source = ref.source
             if ref.is_scene or source.uuid in seen:
                 continue
-            if source_has_audio(output_flags(source.id)):
+            if source_has_audio(output_flags(source.id, engine=self.engine)):
                 seen.add(source.uuid)
                 wanted.append((source, False))
 
