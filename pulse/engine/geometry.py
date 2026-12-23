@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from pylibobs import SceneItem
-from pylibobs._ffi import ffi, get_lib
+from typing import Any
 
 Point = tuple[float, float]
 
 
-def item_box(item: SceneItem) -> list[Point]:
+def item_box(item: Any) -> list[Point]:
     """Четыре угла элемента в координатах холста."""
     native_box = getattr(item, "box", None)
     if callable(native_box):
         return native_box()
+    from pylibobs._ffi import ffi, get_lib
+
     matrix = ffi.new("float[16]")  # struct matrix4 = 4 × vec4 (x, y, z, t)
     get_lib().obs_sceneitem_get_box_transform(item._ptr, ffi.cast("struct matrix4 *", matrix))
     corners = []
@@ -46,8 +47,10 @@ def point_in_polygon(point: Point, polygon: list[Point]) -> bool:
     return inside
 
 
-def item_id(item: SceneItem) -> int:
+def item_id(item: Any) -> int:
     native_id = getattr(item, "id", None)
     if native_id is not None:
         return int(native_id)
+    from pylibobs._ffi import get_lib
+
     return int(get_lib().obs_sceneitem_get_id(item._ptr))
