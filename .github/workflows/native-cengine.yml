@@ -1,0 +1,38 @@
+name: Native C Engine
+
+on:
+  push:
+    branches:
+      - test/engine
+  pull_request:
+    branches:
+      - test/engine
+  workflow_dispatch:
+
+jobs:
+  linux-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install libobs development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake pkg-config libobs-dev
+
+      - name: Configure and build C Engine
+        run: |
+          cmake -S pulse/cengine -B build/cengine -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/cengine --parallel
+
+      - name: Run C lifecycle smoke test
+        run: ctest --test-dir build/cengine --output-on-failure
+
+      - name: Verify installed CMake package
+        run: |
+          cmake --install build/cengine --prefix "$RUNNER_TEMP/pulse-cengine"
+          cmake -S tests/cmake_consumer -B build/cmake-consumer \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/pulse-cengine"
+          cmake --build build/cmake-consumer --parallel
