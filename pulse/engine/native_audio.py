@@ -28,7 +28,6 @@ class NativeAudioManager(AudioManagerBase):
         self._poll_timer.timeout.connect(self._poll_levels)
         self._poll_timer.start()
 
-    @property
     def channel_map(self) -> dict[str, str]:
         return {str(channel): source.name for channel, source in self._globals.items()}
 
