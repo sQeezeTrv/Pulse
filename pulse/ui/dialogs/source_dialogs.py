@@ -290,7 +290,9 @@ class FiltersDialog(QDialog):
 
     def _add(self, type_id: str, display: str) -> None:
         taken = {flt.name for flt in self._filters}
-        name = unique_name(display, taken)
+        name = unique_name(
+            display, taken, engine=getattr(self._source, "_engine", None)
+        )
         try:
             if getattr(self._source, "_engine", None) is not None:
                 flt = self._source._engine.create_source(type_id, name, {})
