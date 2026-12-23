@@ -451,3 +451,85 @@ def test_native_runtime_retains_preview_bridge_when_engine_shutdown_fails():
     assert runtime._bridge is bridge
     assert runtime.started is False
 
+def test_native_engine_passes_discovered_modules_through_c_abi(monkeypatch, tmp_path):
+    from pulse import native_engine
+
+    captured = {}
+
+    class FakeLib:
+        @staticmethod
+        def pulse_engine_create(_locale, _config_path, out_handle):
+            out_handle._obj.value = 123
+            return 0
+
+        @staticmethod
+        def pulse_engine_start(_handle):
+            return 0
+
+        @staticmethod
+        def pulse_engine_configure_media(_handle, media_ptr):
+            media = media_ptr._obj
+            assert media.base_width == 1920
+            assert media.output_width == 1280
+            assert media.nix_platform == 2
+            return 0
+
+        @staticmethod
+        def pulse_engine_load_modules(_handle, modules, count, summary_ptr):
+            captured["count"] = count
+            captured["modules"] = [
+                (
+                    modules[i].name.decode(),
+                    modules[i].binary_path.decode(),
+                    modules[i].data_path.decode(),
+                )
+                for i in range(count)
+            ]
+            summary = summary_ptr._obj
+            summary.discovered = count
+            summary.loaded = count
+            summary.already_loaded = 0
+            summary.skipped = 0
+            summary.failed = 0
+            return 0
+
+    monkeypatch.setattr(
+        native_engine, "discover_obs_modules",
+        lambda _path: [("image-source", "/usr/lib/obs/image-source.so",
+                        "/usr/share/obs/image-source")],
+    )
+    monkeypatch.setattr(
+        native_engine.paths, "libobs_config_dir", lambda: tmp_path
+    )
+
+    engine = native_engine.NativeEngine.__new__(native_engine.NativeEngine)
+    engine.libobs_path = "/usr/lib/libobs.so"
+    engine._lib = FakeLib()
+    engine._handle = ctypes.c_void_p()
+    engine._started = False
+    engine._raw_video_callback = None
+    engine.module_summary = {}
+    engine._media_options = {}
+    engine._check = lambda result: (_ for _ in ()).throw(
+        RuntimeError(f"unexpected C ABI error: {result}")
+    ) if result else None
+    engine.input_types = lambda: [{"id": "image_source"}]
+
+    result = engine.start(
+        base_size=(1920, 1080),
+        output_size=(1280, 720),
+        fps=60,
+        sample_rate=48000,
+        stereo=True,
+        wayland=True,
+    )
+
+    assert captured["count"] == 1
+    assert captured["modules"] == [
+        ("image-source", "/usr/lib/obs/image-source.so",
+         "/usr/share/obs/image-source")
+    ]
+    assert result == {
+        "discovered": 1, "loaded": 1, "already_loaded": 0,
+        "skipped": 0, "failed": 0,
+    }
