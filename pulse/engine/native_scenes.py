@@ -606,7 +606,6 @@ class NativeSceneCollection(SceneCollectionBase):
             self.error.emit(f"Имя «{new_name}» уже занято.")
             return False
         if ref.is_scene:
-            scene_name = source.name
             target = next((name for name, scene in self._scenes.items() if scene.uuid == source.uuid), None)
             return self.rename_scene(target, new_name) if target else False
         source.rename(new_name)
