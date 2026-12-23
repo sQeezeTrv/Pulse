@@ -1,8 +1,7 @@
 """ctypes host adapter for the Pulse native C Engine.
 
-The adapter owns the C engine handle and exposes Python objects rather than
-raw libobs pointers. It is intentionally independent from the legacy
-pylibobs runtime until the full backend migration is ready.
+The adapter owns the C Engine handle and exposes Python objects rather than
+raw libobs pointers. It is the only libobs integration used by Pulse Studio.
 """
 
 from __future__ import annotations
