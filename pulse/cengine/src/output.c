@@ -50,6 +50,7 @@ pulse_engine_result_t pulse_engine_encoder_create(
     pulse_encoder_t *handle;
     obs_data_t *settings;
     obs_encoder_t *encoder;
+    video_t *video = NULL;
     if (engine == NULL || type_id == NULL || name == NULL || out_encoder == NULL ||
         (kind != PULSE_ENGINE_ENCODER_VIDEO && kind != PULSE_ENGINE_ENCODER_AUDIO))
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
@@ -57,11 +58,21 @@ pulse_engine_result_t pulse_engine_encoder_create(
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->media_configured ||
         !engine->modules_loaded)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
+    if (kind == PULSE_ENGINE_ENCODER_VIDEO) {
+        /*
+         * obs_video_encoder_create() requires the active libobs video output.
+         * Passing NULL creates an encoder handle, but initialization later
+         * fails with "encoder ... has no media set".
+         */
+        video = obs_get_video();
+        if (video == NULL)
+            return PULSE_ENGINE_ERROR_INVALID_STATE;
+    }
     settings = settings_from_json(settings_json);
     if (settings == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (kind == PULSE_ENGINE_ENCODER_VIDEO)
-        encoder = obs_video_encoder_create(type_id, name, settings, NULL);
+        encoder = obs_video_encoder_create(type_id, name, settings, video);
     else
         encoder = obs_audio_encoder_create(type_id, name, settings, mixer_index, NULL);
     obs_data_release(settings);
