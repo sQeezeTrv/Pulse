@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import json
 import logging
-import os
 import re
 from pathlib import Path
 
@@ -34,14 +33,9 @@ class Studio(QObject):
         if runtime is not None:
             self.runtime = runtime
         else:
-            backend = os.environ.get("PULSE_ENGINE_BACKEND", "python").strip().lower()
-            if backend in {"c", "native"}:
-                from pulse.engine.native_runtime import NativeObsRuntime
-                self.runtime = NativeObsRuntime(config)
-                log.info("Используется нативный C Engine")
-            else:
-                from pulse.engine.runtime import ObsRuntime
-                self.runtime = ObsRuntime(config)
+            from pulse.engine.native_runtime import NativeObsRuntime
+            self.runtime = NativeObsRuntime(config)
+        log.info("Используется Pulse C Engine")
         self.scenes: SceneCollection | None = None
         self.audio: AudioManager | None = None
         self.outputs: OutputManager | None = None
@@ -57,30 +51,21 @@ class Studio(QObject):
     def start(self) -> None:
         try:
             self.runtime.start()
-            if getattr(self.runtime, "native", None) is not None:
-                from pulse.engine.native_scenes import NativeSceneCollection
-                self.scenes = NativeSceneCollection(
-                    self.runtime.native, self.runtime.canvas_size, self
-                )
-            else:
-                from pulse.engine.scenes import SceneCollection
-                self.scenes = SceneCollection(self.runtime.canvas_size, self)
-            if getattr(self.runtime, "native", None) is not None:
-                from pulse.engine.native_audio import NativeAudioManager
-                self.audio = NativeAudioManager(
-                    self.scenes, self.config.audio, self.runtime.native, self
-                )
-            else:
-                from pulse.engine.audio import AudioManager
-                self.audio = AudioManager(self.scenes, self.config.audio, self)
-            if getattr(self.runtime, "native", None) is not None:
-                from pulse.engine.native_outputs import NativeOutputManager
-                self.outputs = NativeOutputManager(
-                    self.config, self.runtime.native, self
-                )
-            else:
-                from pulse.engine.outputs import OutputManager
-                self.outputs = OutputManager(self.config, self)
+            from pulse.engine.native_scenes import NativeSceneCollection
+            from pulse.engine.native_audio import NativeAudioManager
+            from pulse.engine.native_outputs import NativeOutputManager
+
+            if getattr(self.runtime, "native", None) is None:
+                raise RuntimeError("Studio требует Pulse C Engine; legacy Python backend удалён.")
+            self.scenes = NativeSceneCollection(
+                self.runtime.native, self.runtime.canvas_size, self
+            )
+            self.audio = NativeAudioManager(
+                self.scenes, self.config.audio, self.runtime.native, self
+            )
+            self.outputs = NativeOutputManager(
+                self.config, self.runtime.native, self
+            )
             for emitter in (self.scenes, self.audio, self.outputs):
                 emitter.error.connect(self.error)
             self._open_collection(self.collection_name)
