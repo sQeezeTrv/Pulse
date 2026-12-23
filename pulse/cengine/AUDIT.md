@@ -305,3 +305,20 @@ Native backend при простом импорте оставался чист�
 Добавлен regression test с запретом legacy catalog path. Он должен подтвердить,
 что обновление микшера получает audio flags от native source handle без
 обращения к `pylibobs`. Тест добавлен, но не запускался в этой среде.
+
+## 14. Encoder capability parity (ABI v6)
+
+В legacy backend список доступных кодировщиков исключает типы с флагами
+`OBS_ENCODER_CAP_DEPRECATED` и `OBS_ENCODER_CAP_INTERNAL`. До этой правки
+Native catalog возвращал только тип кодировщика (audio/video), поэтому
+native-настройки могли показывать служебные и устаревшие варианты, а
+автоматический выбор H.264 мог рассматривать их как обычные варианты.
+
+В ABI v6 добавлена функция `pulse_engine_encoder_get_caps()`, которая
+возвращает capability mask из `obs_get_encoder_caps()`. Python host adapter
+предоставляет `NativeEngine.encoder_caps()`; native settings и auto-selection
+теперь отбрасывают deprecated/internal encoders тем же правилом, что legacy
+backend.
+
+Добавлен unit test для ctypes-вызова новой функции. CMake build и runtime
+проверка на libobs пока не выполнялись.
