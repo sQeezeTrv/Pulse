@@ -88,7 +88,7 @@ class NativeAudioManager(AudioManagerBase):
             settings = self.engine.source_defaults(type_id)
             settings["device_id"] = device or "default"
             source = self.engine.create_source(
-                type_id, unique_name(name), settings
+                type_id, unique_name(name, engine=self.engine), settings
             )
             self.engine.set_audio_channel(channel, source)
             self._globals[channel] = source
