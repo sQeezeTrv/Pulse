@@ -6,9 +6,8 @@ from PySide6.QtCore import QSize, Signal
 from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QPushButton, QSpinBox, QVBoxLayout, QWidget
 
 from pulse.engine import catalog
-from pulse.engine.outputs import (
-    STATE_ACTIVE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING, OutputManager,
-)
+from pulse.engine.outputs import OutputManagerBase
+from pulse.engine.states import STATE_ACTIVE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING
 from pulse.engine.scene_base import SceneCollectionBase as SceneCollection
 from pulse.ui import theme
 from pulse.ui.dialogs.properties import edit_source_properties
@@ -33,7 +32,7 @@ class ControlsPanel(QWidget):
     screenshot = Signal()
     open_settings = Signal()
 
-    def __init__(self, outputs: OutputManager, parent=None):
+    def __init__(self, outputs: OutputManagerBase, parent=None):
         super().__init__(parent)
         self._buttons: dict[str, QPushButton] = {}
         layout = QVBoxLayout(self)
