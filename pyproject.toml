@@ -17,7 +17,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-legacy = ["pylibobs>=33.0.3"]
 dev = ["pytest>=9.2.0", "ruff>=0.17.8"]
 
 [project.scripts]
