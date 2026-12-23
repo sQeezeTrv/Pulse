@@ -39,19 +39,19 @@ struct pulse_engine {
     struct pulse_output *outputs;
     struct pulse_encoder *encoders;
     struct pulse_service *services;
-}
+};
 
 struct pulse_scene {
     pulse_engine_t *owner;
     obs_scene_t *ptr;
     struct pulse_scene *next;
-}
+};
 
 struct pulse_source {
     pulse_engine_t *owner;
     obs_source_t *ptr;
     struct pulse_source *next;
-}
+};
 
 struct pulse_audio_meter {
     pulse_engine_t *owner;
@@ -63,32 +63,32 @@ struct pulse_audio_meter {
     float input_peak[MAX_AUDIO_CHANNELS];
     uint32_t channels;
     struct pulse_audio_meter *next;
-}
+};
 
 struct pulse_audio_fader {
     pulse_engine_t *owner;
     obs_fader_t *ptr;
     struct pulse_audio_fader *next;
-}
+};
 
 struct pulse_output {
     pulse_engine_t *owner;
     obs_output_t *ptr;
     struct pulse_output *next;
-}
+};
 
 struct pulse_encoder {
     pulse_engine_t *owner;
     obs_encoder_t *ptr;
     pulse_engine_encoder_kind_t kind;
     struct pulse_encoder *next;
-}
+};
 
 struct pulse_service {
     pulse_engine_t *owner;
     obs_service_t *ptr;
     struct pulse_service *next;
-}
+};
 
 /* Shared private helpers; hidden from the public dynamic-library ABI. */
 char *copy_string(const char *value);
