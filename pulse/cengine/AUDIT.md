@@ -382,3 +382,26 @@ callback bridge, но libobs в этом integration test заменён тес�
 Это проверяет ABI-мост и runtime handoff, а не реальную генерацию кадров libobs,
 Wayland/PipeWire capture или рендер в запущенном окне Pulse. Следующий этап —
 smoke test на реальном libobs и desktop runtime.
+
+## 18. Real libobs → NativeObsRuntime preview integration
+
+CI installs the distro OBS plugin package and executes the compiled native runtime
+under Xvfb/software GL with the system libobs:
+- `NativeObsRuntime.start()` creates the real C Engine, configures media, discovers
+  and loads OBS modules, and registers the compiled preview bridge callback;
+- the test waits for a frame delivered by libobs, validates dimensions/stride and
+  constructs a `QImage` using the same pixel format and backing-buffer lifetime
+  contract as `PreviewWidget.set_frame()`;
+- runtime shutdown is verified after frame delivery.
+
+GitHub Actions run `51209823642` passed on commit
+`9811a898443664d3c7246c854a73077676123af0`: real libobs integration **1 passed**,
+C raw-video callback smoke test passed, and the separate Python regression job
+passed. This confirms the real libobs → C callback → compiled bridge → Python
+`Frame` → Qt `QImage` data path on Ubuntu/libobs 30.0.2 under Xvfb.
+
+It does not yet verify the user's CachyOS/libobs 33 environment, Wayland/PipeWire
+capture devices, physical audio devices, actual window painting on a desktop, or
+recording/RTMP outputs. A further integration test now exercises full `Studio`
+construction and native scene/audio/output manager startup on the same real backend.
+
