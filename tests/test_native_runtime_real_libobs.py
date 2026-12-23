@@ -94,6 +94,12 @@ def test_native_studio_builds_scene_collection_on_real_libobs(tmp_path, monkeypa
         duplicate_scene = studio.scenes.create_scene("Сцена")
         assert duplicate_scene == "Сцена 2"
         assert studio.scenes.rename_scene(duplicate_scene, "Сцена 3")
+        nested_ref = studio.scenes.add_scene_as_source("Сцена 3")
+        assert nested_ref is not None
+        assert nested_ref.is_scene
+        assert nested_ref.source.name == "Сцена 3"
+        studio.scenes.remove_item(nested_ref)
+        assert studio.scenes.remove_scene("Сцена 3")
         assert studio.audio is not None
         assert studio.outputs is not None
 
