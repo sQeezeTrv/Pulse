@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from PySide6.QtCore import QTimer
 
 from pulse.engine.audio_base import (
     AudioEntry, AudioManagerBase, CHANNEL_DESKTOP, CHANNEL_MIC,
-    DESKTOP_NAME, DESKTOP_TYPE, MIC_NAME, MIC_TYPE, SILENCE_DB, TRACK_COUNT, _db,
+    DESKTOP_NAME, DESKTOP_TYPE, MIC_NAME, MIC_TYPE, SILENCE_DB, _db,
 )
 from pulse.engine.catalog import source_has_audio
 from pulse.config import AudioConfig
