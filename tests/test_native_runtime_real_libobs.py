@@ -155,7 +155,8 @@ def test_native_encoder_and_output_handles_use_real_libobs(tmp_path):
     config.sanitize()
 
     runtime = NativeObsRuntime(config)
-    output = video = audio = None
+    output = video = audio = service = stream_output = None
+    recording_path = tmp_path / "encoder-lifecycle.mkv"
     try:
         runtime.start()
         engine = runtime.native
@@ -174,19 +175,50 @@ def test_native_encoder_and_output_handles_use_real_libobs(tmp_path):
         assert audio_type is not None, "No supported AAC encoder was loaded"
 
         video = engine.create_encoder(
-            "video", video_type, "Pulse integration video",
-            {"bitrate": 2500, "keyint_sec": 2, "preset": "veryfast", "profile": "high"},
+            "video", video_type, "Pulse integration video", {},
         )
         audio = engine.create_encoder(
             "audio", audio_type, "Pulse integration audio", {"bitrate": 160}, mixer_index=0,
         )
         output = engine.create_output(
-            "ffmpeg_muxer", "Pulse integration output",
-            {"path": str(tmp_path / "encoder-lifecycle.mkv")},
+            "ffmpeg_muxer", "Pulse integration recording",
+            {"path": str(recording_path)},
         )
         output.set_video_encoder(video)
         output.set_audio_encoder(audio, 0)
+
+        # Exercise the real recording path, including encoder initialization,
+        # audio/video delivery, muxing, stop and final file closure.
+        assert output.start(), output.last_error
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline and not output.active:
+            time.sleep(0.05)
+        assert output.active, output.last_error or "Recording output did not become active"
+        time.sleep(1.5)
+        output.stop()
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline and output.active:
+            time.sleep(0.05)
+        assert not output.active, "Recording output did not stop"
+        assert recording_path.is_file()
+        assert recording_path.stat().st_size > 0
+
+        # Verify the RTMP service/output wiring without contacting an external
+        # streaming endpoint or transmitting any data.
+        service = engine.create_service(
+            "rtmp_custom", "Pulse integration RTMP service",
+            {"server": "rtmp://127.0.0.1/live", "key": "integration-test", "use_auth": False},
+        )
+        stream_output = engine.create_output("rtmp_output", "Pulse integration stream")
+        stream_output.set_video_encoder(video)
+        stream_output.set_audio_encoder(audio, 0)
+        stream_output.set_service(service)
+        stream_output.set_reconnect(2, 1)
     finally:
+        if stream_output is not None:
+            stream_output.release()
+        if service is not None:
+            service.release()
         if output is not None:
             output.release()
         if audio is not None:
