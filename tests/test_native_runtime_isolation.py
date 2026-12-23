@@ -740,7 +740,10 @@ def test_native_runtime_delivers_preview_frame_and_can_restart(monkeypatch):
 
         # This calls the compiled C bridge callback registered with the fake
         # engine, following the same callback ABI used by libobs.
-        native.callback(\n            ctypes.c_void_p(native.param),\n            ctypes.cast(ctypes.byref(video_frame), ctypes.c_void_p),\n        )
+        native.callback(
+            ctypes.c_void_p(native.param),
+            ctypes.cast(ctypes.byref(video_frame), ctypes.c_void_p),
+        )
 
         frame = runtime.take_frame()
         assert isinstance(frame, Frame)
