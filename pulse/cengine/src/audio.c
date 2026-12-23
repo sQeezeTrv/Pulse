@@ -57,7 +57,7 @@ pulse_engine_result_t pulse_engine_source_get_audio_state(
         out_monitoring == NULL || out_mixers == NULL || out_volume == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     *out_muted = obs_source_muted(source->ptr) ? 1 : 0;
-    *out_monitoring = obs_source_get_monitoring_enabled(source->ptr) ? 1 : 0;
+    *out_monitoring = (obs_source_get_monitoring_type(source->ptr) != OBS_MONITORING_TYPE_NONE) ? 1 : 0;
     *out_mixers = obs_source_get_audio_mixers(source->ptr);
     *out_volume = obs_source_get_volume(source->ptr);
     return PULSE_ENGINE_OK;
@@ -85,7 +85,10 @@ pulse_engine_result_t pulse_engine_source_set_monitoring(pulse_source_t *source,
 {
     if (source == NULL || source->ptr == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
-    obs_source_set_monitoring_enabled(source->ptr, enabled != 0);
+    obs_source_set_monitoring_type(
+        source->ptr,
+        enabled ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_NONE
+    );
     return PULSE_ENGINE_OK;
 }
 
