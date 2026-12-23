@@ -13,9 +13,7 @@ from typing import Any
 from PySide6.QtCore import QObject, Signal
 
 from pulse.config import AppConfig, EncoderConfig
-from pulse.engine.states import (
-    STATE_ACTIVE, STATE_IDLE, STATE_RECONNECTING, STATE_STARTING, STATE_STOPPING,
-)
+from pulse.engine.states import STATE_IDLE, STATE_STARTING
 
 log = logging.getLogger(__name__)
 
