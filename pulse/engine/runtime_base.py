@@ -54,7 +54,7 @@ class RuntimeStats:
 
 
 class PreviewRuntimeBase:
-    """Shared frame handoff and preview controls for Python and C backends."""
+    """Shared frame handoff and preview controls for Pulse C Engine."""
 
     def __init__(self, config: AppConfig):
         self.config = config
