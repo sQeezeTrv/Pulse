@@ -347,7 +347,7 @@ class NativeSceneCollection(SceneCollectionBase):
             self._scene_sources.pop(uuid).release()
 
     def create_scene(self, name: str | None = None) -> str:
-        name = unique_name(name or DEFAULT_SCENE_NAME, set(self._scenes))
+        name = unique_name(name or DEFAULT_SCENE_NAME, set(self._scenes), engine=self.engine)
         scene = self.engine.create_scene(name)
         self._scenes[name] = scene
         self.scenes_changed.emit()
@@ -360,7 +360,7 @@ class NativeSceneCollection(SceneCollectionBase):
         new = new.strip()
         if not new or new == old or old not in self._scenes:
             return False
-        if new in self._scenes or name_taken(new):
+        if new in self._scenes or name_taken(new, engine=self.engine):
             self.error.emit(f"Имя «{new}» уже занято.")
             return False
         self._scenes[old].rename(new)
@@ -375,7 +375,7 @@ class NativeSceneCollection(SceneCollectionBase):
         scene = self._scenes.get(name)
         if scene is None:
             return None
-        new_name = unique_name(f"{name} (копия)", set(self._scenes))
+        new_name = unique_name(f"{name} (копия)", set(self._scenes), engine=self.engine)
         try:
             self._scenes[new_name] = scene.duplicate(new_name, copy_sources=True)
             self._sync_sources()
@@ -508,7 +508,7 @@ class NativeSceneCollection(SceneCollectionBase):
         if scene is None:
             self.error.emit("Нет активной сцены.")
             return None
-        name = unique_name(name, set(self._scenes))
+        name = unique_name(name, set(self._scenes), engine=self.engine)
         source = None
         try:
             source = self.engine.create_source(type_id, name, settings or {})
@@ -602,7 +602,7 @@ class NativeSceneCollection(SceneCollectionBase):
         source = ref.source
         if not new_name or new_name == source.name:
             return False
-        if name_taken(new_name):
+        if name_taken(new_name, engine=self.engine):
             self.error.emit(f"Имя «{new_name}» уже занято.")
             return False
         if ref.is_scene:
@@ -661,7 +661,7 @@ class NativeSceneCollection(SceneCollectionBase):
         if ref.is_scene:
             return None
         try:
-            source = ref.source.duplicate(unique_name(ref.source.name, set(self._scenes)))
+            source = ref.source.duplicate(unique_name(ref.source.name, set(self._scenes), engine=self.engine))
             self._register(source)
             new_ref = self._attach(self.current_scene_obj(), source)
             if new_ref is not None:
