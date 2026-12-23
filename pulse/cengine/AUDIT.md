@@ -432,7 +432,9 @@ reported **2 passed in 2.01s**, and both CI jobs succeeded. This verifies Studio
 construction on Ubuntu/libobs 30.0.2 with the C backend and without installing
 `pylibobs`.
 
-The subsequent test revision additionally checks duplicate/rename scene-name
-handling through the new ABI, and the C query now rejects empty names. Those
-latest assertions are running in CI separately.
+The follow-up revision also verifies duplicate/rename scene-name handling
+through the new ABI and rejects empty names at the C boundary. GitHub Actions
+run `51210936736` passed on commit
+`aec267db7b7afcffadde65f9becabdd7cf218d9a`; the real libobs integration tests
+reported **2 passed in 1.67s**, and both CI jobs succeeded.
 
