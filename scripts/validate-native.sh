@@ -24,6 +24,7 @@ fi
 # accept pytest.importorskip() as evidence that native preview is available.
 (
     cd "${ROOT}"
+    python setup.py build_ext --inplace
     python -c "from pulse._preview_bridge import PreviewBridge; print(PreviewBridge)"
     python -m pytest -q tests/test_preview_bridge.py
 )
