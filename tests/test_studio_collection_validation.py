@@ -1,7 +1,8 @@
 """Regression tests for safe scene-collection file handling."""
 
-import pytest
 from types import SimpleNamespace
+
+import pytest
 
 from pulse.engine.studio import Studio
 
