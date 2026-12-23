@@ -358,3 +358,27 @@ Native scene adapter импортировал общий `geometry.py`, а то�
 Эта проверка покрывает libobs 30 и headless CI. Она не подтверждает пока
 совместимость с libobs 33 из CachyOS, реальный Wayland/PipeWire capture,
 длительный preview, запись или RTMP.
+
+## 17. Native preview bridge build and lifecycle integration gate
+
+Python package CI теперь не может молча пропустить нативный preview bridge:
+- `pip install -e ".[dev]"` собирает `pulse._preview_bridge`;
+- отдельный import check требует реально импортируемое расширение;
+- `tests/test_preview_bridge.py` проверяет выдачу последнего кадра, padded source
+  stride и отказ от кадра с некорректным stride;
+- `NativeObsRuntime` integration test использует собранный C bridge и callback
+  с тем же ctypes ABI, что и `NativeEngine`: регистрирует callback, передаёт
+  тестовый `video_data`, получает `Frame`, затем выполняет shutdown и повторный
+  запуск на новом экземпляре runtime.
+
+GitHub Actions run `51209240483` на commit
+`c7c90c9d34e49f5ba83c901e16d8d07a8457ac7d` завершился успешно:
+- C Engine build, lifecycle smoke test и внешний CMake consumer — success;
+- preview bridge import check — success;
+- Python regression suite — **33 passed**.
+
+**Граница подтверждения:** кадр проходит через настоящий скомпилированный C
+callback bridge, но libobs в этом integration test заменён тестовым NativeEngine.
+Это проверяет ABI-мост и runtime handoff, а не реальную генерацию кадров libobs,
+Wayland/PipeWire capture или рендер в запущенном окне Pulse. Следующий этап —
+smoke test на реальном libobs и desktop runtime.
