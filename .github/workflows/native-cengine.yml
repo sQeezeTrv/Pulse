@@ -55,10 +55,14 @@ jobs:
       - name: Install Pulse test dependencies
         run: python -m pip install -e ".[dev]"
 
+      - name: Verify compiled preview bridge is importable
+        run: python -c "from pulse._preview_bridge import PreviewBridge; print(PreviewBridge)"
+
       - name: Run native backend regression tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           python -m pytest -q \
+            tests/test_preview_bridge.py \
             tests/test_native_runtime_isolation.py \
             tests/test_studio_collection_validation.py
