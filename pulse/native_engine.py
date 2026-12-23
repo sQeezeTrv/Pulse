@@ -76,7 +76,7 @@ class _ModuleSummary(ctypes.Structure):
     ]
 
 
-_ENGINE_ABI_VERSION = 5
+_ENGINE_ABI_VERSION = 6
 
 
 _SCALE_TYPES = {
@@ -966,6 +966,10 @@ class NativeEngine:
             ctypes.POINTER(ctypes.c_uint32),
         ]
         lib.pulse_engine_type_get.restype = ctypes.c_int
+        lib.pulse_engine_encoder_get_caps.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_uint32)
+        ]
+        lib.pulse_engine_encoder_get_caps.restype = ctypes.c_int
         lib.pulse_engine_input_type_count.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
         ]
@@ -1441,6 +1445,15 @@ class NativeEngine:
                 "flags": flags.value,
             })
         return result
+
+    def encoder_caps(self, type_id: str) -> int:
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        caps = ctypes.c_uint32()
+        self._check(self._lib.pulse_engine_encoder_get_caps(
+            self._handle, type_id.encode(), ctypes.byref(caps)
+        ))
+        return int(caps.value)
 
     def input_types(self) -> list[dict[str, Any]]:
         if not self._started:
