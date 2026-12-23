@@ -76,6 +76,9 @@ jobs:
       - name: Verify compiled preview bridge is importable
         run: python -c "from pulse._preview_bridge import PreviewBridge; print(PreviewBridge)"
 
+      - name: Run Ruff static checks
+        run: python -m ruff check pulse tests
+
       - name: Run native backend regression tests
         env:
           QT_QPA_PLATFORM: offscreen
