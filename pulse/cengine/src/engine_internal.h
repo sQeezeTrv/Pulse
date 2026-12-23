@@ -90,6 +90,15 @@ struct pulse_service {
     struct pulse_service *next;
 };
 
+typedef struct scene_item_lookup {
+    uint32_t target;
+    uint32_t index;
+    obs_sceneitem_t *item;
+    uint32_t count;
+} scene_item_lookup_t;
+
+obs_data_t *settings_from_json(const char *settings_json);
+
 /* Shared private helpers; hidden from the public dynamic-library ABI. */
 char *copy_string(const char *value);
 char *copy_module_binary_path(const char *value);
