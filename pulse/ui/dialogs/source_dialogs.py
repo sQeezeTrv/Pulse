@@ -15,7 +15,8 @@ from pulse.engine.obs_types import Alignment, BoundsType
 
 from pulse.engine import catalog
 from pulse.engine.scene_base import ItemRef, SceneCollectionBase as SceneCollection
-from pulse.engine.util import list_filters, release_refs, unique_name
+from pulse.engine.util import unique_name
+from pulse.native_engine import NativeSource
 from pulse.ui import theme
 from pulse.ui.dialogs.properties import edit_source_properties
 
@@ -193,10 +194,10 @@ class TransformDialog(QDialog):
 # ----------------------------------------------------------------------
 
 class FiltersDialog(QDialog):
-    def __init__(self, source: Source, parent=None):
+    def __init__(self, source: NativeSource, parent=None):
         super().__init__(parent)
         self._source = source
-        self._filters: list[Source] = []
+        self._filters: list[NativeSource] = []
         self.setWindowTitle(f"Фильтры «{source.name}»")
         self.setMinimumSize(560, 420)
         layout = QVBoxLayout(self)
@@ -238,11 +239,8 @@ class FiltersDialog(QDialog):
         self._reload()
 
     def _release_filters(self) -> None:
-        if getattr(self._source, "_engine", None) is not None:
-            for flt in self._filters:
-                flt.release()
-        else:
-            release_refs(self._filters)
+        for flt in self._filters:
+            flt.release()
         self._filters = []
 
     def done(self, result) -> None:  # noqa: N802
@@ -251,11 +249,8 @@ class FiltersDialog(QDialog):
 
     def _build_menu(self) -> QMenu:
         menu = QMenu(self)
-        engine = getattr(self._source, "_engine", None)
-        flags = (
-            self._source.output_flags if engine is not None
-            else catalog.output_flags(self._source.id)
-        )
+        engine = self._source._engine
+        flags = self._source.output_flags
         has_audio = catalog.source_has_audio(flags)
         has_video = catalog.source_has_video(flags)
         groups = []
@@ -284,28 +279,21 @@ class FiltersDialog(QDialog):
             self.listing.addItem(item)
         self.listing.blockSignals(False)
 
-    def _selected(self) -> Source | None:
+    def _selected(self) -> NativeSource | None:
         row = self.listing.currentRow()
         return self._filters[row] if 0 <= row < len(self._filters) else None
 
     def _add(self, type_id: str, display: str) -> None:
         taken = {flt.name for flt in self._filters}
         name = unique_name(
-            display, taken, engine=getattr(self._source, "_engine", None)
+            display, taken, engine=self._source._engine
         )
         try:
-            if getattr(self._source, "_engine", None) is not None:
-                flt = self._source._engine.create_source(type_id, name, {})
-                try:
-                    self._source.add_filter(flt)
-                finally:
-                    flt.release()
-            else:
-                from pylibobs import Filter
-                from pulse.engine.util import drop_ref
-                flt = Filter.create(type_id, name, {})
+            flt = self._source._engine.create_source(type_id, name, {})
+            try:
                 self._source.add_filter(flt)
-                drop_ref(flt)  # источник уже владеет фильтром
+            finally:
+                flt.release()
         except RuntimeError as exc:
             log.warning("Фильтр не создан: %s", exc)
             return
@@ -336,9 +324,6 @@ class FiltersDialog(QDialog):
         flt = self._selected()
         if flt is None or not 0 <= target < len(self._filters):
             return
-        if getattr(self._source, "_engine", None) is not None:
-            self._source.set_filter_index(flt, target)
-        else:
-            self._source.filter_set_index(flt, target)
+        self._source.set_filter_index(flt, target)
         self._reload()
         self.listing.setCurrentRow(target)
