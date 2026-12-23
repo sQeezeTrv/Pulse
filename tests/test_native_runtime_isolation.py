@@ -536,7 +536,9 @@ def test_native_engine_passes_discovered_modules_through_c_abi(monkeypatch, tmp_
 
 def test_native_audio_refresh_uses_native_catalog_without_pylibobs(monkeypatch):
     pytest.importorskip("PySide6")
-    from PySide6.QtCore import QObject, Signal
+    from PySide6.QtCore import QCoreApplication, QObject, Signal
+
+    app = QCoreApplication.instance() or QCoreApplication([])
 
     from pulse.engine import catalog
     from pulse.engine.native_audio import NativeAudioManager
@@ -584,3 +586,4 @@ def test_native_audio_refresh_uses_native_catalog_without_pylibobs(monkeypatch):
 
     assert created == [("test_audio_input", False)]
     assert engine.catalog_calls == ["input"]
+    assert app is not None
