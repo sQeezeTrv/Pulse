@@ -645,3 +645,117 @@ def test_native_auto_encoder_selection_skips_deprecated_and_internal_types():
     manager = NativeOutputManager(SimpleNamespace(), FakeEngine())
 
     assert manager._video_encoder_candidates("auto") == ["obs_x264"]
+
+def test_native_runtime_delivers_preview_frame_and_can_restart(monkeypatch):
+    """Exercise the real C preview bridge through the runtime lifecycle."""
+    bridge_module = pytest.importorskip("pulse._preview_bridge")
+    from pulse.engine.runtime_base import Frame
+
+    class VideoData(ctypes.Structure):
+        _fields_ = [
+            ("data", ctypes.POINTER(ctypes.c_uint8) * 8),
+            ("linesize", ctypes.c_uint32 * 8),
+            ("timestamp", ctypes.c_uint64),
+        ]
+
+    callback_type = ctypes.CFUNCTYPE(
+        None, ctypes.c_void_p, ctypes.POINTER(VideoData)
+    )
+
+    class FakeNative:
+        raw_video_callback_type = callback_type
+
+        def __init__(self):
+            self.started = False
+            self.callback = None
+            self.param = None
+            self.shutdown_calls = 0
+
+        def start(self, **_kwargs):
+            self.started = True
+            return {
+                "discovered": 1, "loaded": 1, "already_loaded": 0,
+                "skipped": 0, "failed": 0,
+            }
+
+        @staticmethod
+        def input_types():
+            return [{"id": "image_source"}]
+
+        def add_raw_video_callback(
+            self, _width, _height, _divisor, callback, param
+        ):
+            self.callback = callback
+            self.param = param
+
+        def remove_raw_video_callback(self):
+            self.callback = None
+            self.param = None
+
+        def shutdown(self):
+            self.remove_raw_video_callback()
+            self.started = False
+            self.shutdown_calls += 1
+
+    config = SimpleNamespace(
+        video=SimpleNamespace(
+            base_width=1920,
+            base_height=1080,
+            output_size=(1920, 1080),
+            fps=60,
+            scale_type=0,
+        ),
+        audio=SimpleNamespace(sample_rate=48000, stereo=True),
+        general=SimpleNamespace(preview_fps=30),
+    )
+    instances = []
+
+    def create_native():
+        native = FakeNative()
+        instances.append(native)
+        return native
+
+    monkeypatch.setattr(native_runtime, "NativeEngine", create_native)
+    monkeypatch.setattr(native_runtime, "PreviewBridge", bridge_module.PreviewBridge)
+
+    runtime = native_runtime.NativeObsRuntime(config)
+
+    for expected_timestamp in (123456, 654321):
+        runtime.start()
+        native = runtime.native
+        assert native is instances[-1]
+        assert native.started
+        assert native.callback is not None
+
+        width, height = runtime._preview_size()
+        stride = width * 4
+        row = bytes((17, 34, 51, 255)) * width
+        payload = row * height
+        raw = (ctypes.c_uint8 * len(payload)).from_buffer_copy(payload)
+        planes = (ctypes.POINTER(ctypes.c_uint8) * 8)()
+        planes[0] = ctypes.cast(raw, ctypes.POINTER(ctypes.c_uint8))
+        linesizes = (ctypes.c_uint32 * 8)()
+        linesizes[0] = stride
+        video_frame = VideoData(planes, linesizes, expected_timestamp)
+
+        # This calls the compiled C bridge callback registered with the fake
+        # engine, following the same callback ABI used by libobs.
+        native.callback(ctypes.c_void_p(native.param), ctypes.byref(video_frame))
+
+        frame = runtime.take_frame()
+        assert isinstance(frame, Frame)
+        assert (frame.width, frame.height, frame.stride) == (
+            width, height, stride
+        )
+        assert frame.timestamp_ns == expected_timestamp
+        assert frame.data == payload
+
+        runtime.shutdown()
+        assert runtime.native is None
+        assert runtime._bridge is None
+        assert runtime._callback is None
+        assert native.started is False
+        assert native.shutdown_calls == 1
+
+    assert len(instances) == 2
+
