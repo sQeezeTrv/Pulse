@@ -23,7 +23,7 @@ def unique_name(
         index += 1
 
 
-def dispose_source(source: Source) -> None:
+def dispose_source(source) -> None:
     """Пометить источник удалённым и отпустить его владеющую ссылку."""
     native_remove = getattr(source, "remove", None)
     if callable(native_remove):
