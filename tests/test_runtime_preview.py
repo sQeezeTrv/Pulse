@@ -2,27 +2,11 @@
 
 import pytest
 
-pytest.importorskip("pylibobs")
-
-import pulse.engine.runtime as runtime_module
-
-
-class FakeLib:
-    def obs_get_active_fps(self):
-        return 60.0
-
-    def obs_get_average_frame_time_ns(self):
-        return 16_666_667
-
-    def obs_get_lagged_frames(self):
-        return 3
-
-    def obs_get_total_frames(self):
-        return 120
+import pulse.engine.runtime_base as runtime_module
 
 
 def make_runtime():
-    runtime = runtime_module.ObsRuntime.__new__(runtime_module.ObsRuntime)
+    runtime = runtime_module.PreviewRuntimeBase.__new__(runtime_module.PreviewRuntimeBase)
     import threading
 
     runtime._lock = threading.Lock()
@@ -45,7 +29,6 @@ def make_runtime():
 
 def test_preview_keeps_only_latest_frame_and_counts_received_frames(monkeypatch):
     runtime = make_runtime()
-    monkeypatch.setattr(runtime_module, "get_lib", lambda: FakeLib())
     monkeypatch.setattr(runtime_module.time, "monotonic", lambda: 2.0)
     monkeypatch.setattr(runtime_module.time, "monotonic_ns", lambda: 2_000_000_000)
 
@@ -57,14 +40,12 @@ def test_preview_keeps_only_latest_frame_and_counts_received_frames(monkeypatch)
     assert frame.data == bytes([1]) * 16
     assert runtime.take_frame() is None
 
-    stats = runtime.stats()
-    assert stats.preview_fps == 2.0
-    assert stats.preview_display_fps == 1.0
-    assert stats.preview_mb_s == pytest.approx(32 / (1024 * 1024))
-    assert stats.preview_age_ms == 0.0
-    assert stats.fps == 60.0
-    assert stats.lagged_frames == 3
-    assert stats.preview_dropped == 0
+    stats = runtime.preview_stats()
+    assert stats["preview_fps"] == 2.0
+    assert stats["preview_display_fps"] == 1.0
+    assert stats["preview_mb_s"] == pytest.approx(32 / (1024 * 1024))
+    assert stats["preview_age_ms"] == 0.0
+    assert stats["preview_dropped"] == 0
 
 
 def test_invalid_preview_frame_is_ignored():
