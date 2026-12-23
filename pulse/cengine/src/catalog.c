@@ -102,7 +102,7 @@ pulse_engine_result_t pulse_engine_encoder_get_caps(
     size_t index = 0;
     const char *registered_id = NULL;
 
-    if (engine == NULL || type_id == NULL || type_id[0] == '\\0' || out_caps == NULL)
+    if (engine == NULL || type_id == NULL || type_id[0] == '\0' || out_caps == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (engine->state != PULSE_ENGINE_STATE_STARTED || !engine->modules_loaded)
         return PULSE_ENGINE_ERROR_INVALID_STATE;
