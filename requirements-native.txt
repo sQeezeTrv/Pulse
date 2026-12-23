@@ -1,3 +1,0 @@
-# Native backend dependencies are declared centrally in pyproject.toml.
-# This install intentionally does not include the optional pylibobs legacy extra.
--e .
