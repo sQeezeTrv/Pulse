@@ -762,3 +762,38 @@ def test_native_runtime_delivers_preview_frame_and_can_restart(monkeypatch):
 
     assert len(instances) == 2
 
+def test_native_engine_source_name_exists_uses_c_abi():
+    from pulse.native_engine import NativeEngine
+
+    class FakeLib:
+        @staticmethod
+        def pulse_engine_source_name_exists(handle, name, out_exists):
+            assert handle.value == 77
+            assert name == b"Pulse Scene"
+            out_exists._obj.value = 1
+            return 0
+
+    engine = NativeEngine.__new__(NativeEngine)
+    engine._lib = FakeLib()
+    engine._handle = ctypes.c_void_p(77)
+    engine._started = True
+    engine._check = lambda result: (_ for _ in ()).throw(
+        RuntimeError(f"unexpected C ABI error: {result}")
+    ) if result else None
+
+    assert engine.source_name_exists("Pulse Scene")
+
+
+def test_unique_name_uses_native_engine_without_pylibobs():
+    from pulse.engine.util import unique_name
+
+    class FakeNativeEngine:
+        @staticmethod
+        def source_name_exists(name):
+            return name in {"Desktop Audio", "Desktop Audio 2"}
+
+    assert unique_name("Desktop Audio", engine=FakeNativeEngine()) == "Desktop Audio 3"
+    assert unique_name(
+        "Desktop Audio", {"Desktop Audio 3"}, engine=FakeNativeEngine()
+    ) == "Desktop Audio 4"
+
