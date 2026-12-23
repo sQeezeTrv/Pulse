@@ -1,4 +1,4 @@
-"""Backend-neutral audio manager state shared by Python and native engines."""
+"""Qt-facing audio mixer state used by the native C Engine manager."""
 
 from __future__ import annotations
 
