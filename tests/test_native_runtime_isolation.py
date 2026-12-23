@@ -533,3 +533,54 @@ def test_native_engine_passes_discovered_modules_through_c_abi(monkeypatch, tmp_
         "discovered": 1, "loaded": 1, "already_loaded": 0,
         "skipped": 0, "failed": 0,
     }
+
+def test_native_audio_refresh_uses_native_catalog_without_pylibobs(monkeypatch):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QObject, Signal
+
+    from pulse.engine import catalog
+    from pulse.engine.native_audio import NativeAudioManager
+
+    class FakeScenes(QObject):
+        items_changed = Signal()
+
+        def items(self):
+            return [SimpleNamespace(
+                is_scene=False,
+                source=SimpleNamespace(
+                    uuid="audio-source-uuid",
+                    id="test_audio_input",
+                    name="Test audio input",
+                ),
+            )]
+
+    class FakeEngine:
+        def __init__(self):
+            self.catalog_calls = []
+
+        def catalog(self, category):
+            self.catalog_calls.append(category)
+            if category == "input":
+                return [{"id": "test_audio_input", "name": "Test audio input", "flags": 2}]
+            return []
+
+    monkeypatch.setattr(
+        catalog, "_legacy_bindings",
+        lambda: (_ for _ in ()).throw(AssertionError("legacy pylibobs path used")),
+    )
+    engine = FakeEngine()
+    manager = NativeAudioManager(
+        FakeScenes(), SimpleNamespace(), engine
+    )
+    created = []
+    manager._create_entry = lambda source, is_global: created.append(
+        (source.id, is_global)
+    )
+
+    try:
+        manager.refresh()
+    finally:
+        manager._poll_timer.stop()
+
+    assert created == [("test_audio_input", False)]
+    assert engine.catalog_calls == ["input"]
