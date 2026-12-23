@@ -418,7 +418,10 @@ class SourcesPanel(QWidget):
 
     def add_new(self, type_id: str, type_name: str) -> None:
         from pulse.engine.util import unique_name
-        default = unique_name(type_name, set(self._scenes.scene_names()))
+        default = unique_name(
+            type_name, set(self._scenes.scene_names()),
+            engine=getattr(self._scenes, "engine", None),
+        )
         dialog = NewSourceDialog(type_name, default, self.window())
         if dialog.exec() != dialog.DialogCode.Accepted or not dialog.value():
             return
