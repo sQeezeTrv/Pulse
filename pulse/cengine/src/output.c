@@ -72,7 +72,9 @@ pulse_engine_result_t pulse_engine_encoder_create(
     if (settings == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (kind == PULSE_ENGINE_ENCODER_VIDEO)
-        encoder = obs_video_encoder_create(type_id, name, settings, video);
+        encoder = obs_video_encoder_create(type_id, name, settings, NULL);
+        if (encoder != NULL)
+            obs_encoder_set_video(encoder, video);
     else
         encoder = obs_audio_encoder_create(type_id, name, settings, mixer_index, NULL);
     obs_data_release(settings);
