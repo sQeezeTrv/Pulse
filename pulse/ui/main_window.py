@@ -542,11 +542,16 @@ class MainWindow(QMainWindow):
             self.studio.export_collection(Path(path))
 
     def show_about(self) -> None:
+        backend = (
+            "Pulse VideoEngine (C)"
+            if getattr(self.studio.runtime, "native", None) is not None
+            else "Python backend (pylibobs)"
+        )
         QMessageBox.about(
             self, f"О программе {APP_NAME}",
             f"<h3>{APP_NAME} {__version__}</h3>"
             f"<p>Студия захвата и трансляции на PySide6.<br>Ядро: libobs {self.studio.runtime.version}.</p>"
-            "<p>Использует libobs и pylibobs (GPL-2.0-or-later).</p>",
+            f"<p>Backend: {backend}.</p>",
         )
 
     def _show_error(self, message: str) -> None:
