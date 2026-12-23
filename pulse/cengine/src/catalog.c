@@ -229,7 +229,7 @@ pulse_engine_result_t pulse_engine_source_name_exists(
 {
     obs_source_t *source;
 
-    if (engine == NULL || name == NULL || out_exists == NULL)
+    if (engine == NULL || name == NULL || name[0] == '\0' || out_exists == NULL)
         return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
     if (engine->state != PULSE_ENGINE_STATE_STARTED)
         return PULSE_ENGINE_ERROR_NOT_STARTED;
