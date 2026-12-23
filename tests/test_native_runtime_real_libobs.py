@@ -139,3 +139,58 @@ def test_native_studio_builds_scene_collection_on_real_libobs(tmp_path, monkeypa
     assert not studio.runtime.started
     assert studio.runtime.native is None
 
+@pytest.mark.skipif(
+    os.environ.get("PULSE_RUN_REAL_LIBOBS_TEST") != "1",
+    reason="requires system libobs, OBS modules, Xvfb and compiled C Engine",
+)
+def test_native_encoder_and_output_handles_use_real_libobs(tmp_path):
+    from pulse.config import AppConfig
+    from pulse.engine.native_runtime import NativeObsRuntime
+
+    config = AppConfig()
+    config.video.base_width = 640
+    config.video.base_height = 360
+    config.video.output_height = 360
+    config.video.fps = 30
+    config.sanitize()
+
+    runtime = NativeObsRuntime(config)
+    output = video = audio = None
+    try:
+        runtime.start()
+        engine = runtime.native
+        assert engine is not None
+
+        encoder_types = {item["id"] for item in engine.catalog("encoder")}
+        video_type = next(
+            (item for item in ("obs_x264", "ffmpeg_openh264") if item in encoder_types),
+            None,
+        )
+        audio_type = next(
+            (item for item in ("ffmpeg_aac", "CoreAudio_AAC") if item in encoder_types),
+            None,
+        )
+        assert video_type is not None, "No supported H.264 encoder was loaded"
+        assert audio_type is not None, "No supported AAC encoder was loaded"
+
+        video = engine.create_encoder(
+            "video", video_type, "Pulse integration video",
+            {"bitrate": 2500, "keyint_sec": 2, "preset": "veryfast", "profile": "high"},
+        )
+        audio = engine.create_encoder(
+            "audio", audio_type, "Pulse integration audio", {"bitrate": 160}, mixer_index=0,
+        )
+        output = engine.create_output(
+            "ffmpeg_muxer", "Pulse integration output",
+            {"path": str(tmp_path / "encoder-lifecycle.mkv")},
+        )
+        output.set_video_encoder(video)
+        output.set_audio_encoder(audio, 0)
+    finally:
+        if output is not None:
+            output.release()
+        if audio is not None:
+            audio.release()
+        if video is not None:
+            video.release()
+        runtime.shutdown()
