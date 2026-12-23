@@ -7,6 +7,7 @@ import json
 import logging
 import re
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
@@ -36,9 +37,9 @@ class Studio(QObject):
             from pulse.engine.native_runtime import NativeObsRuntime
             self.runtime = NativeObsRuntime(config)
         log.info("Используется Pulse C Engine")
-        self.scenes: SceneCollection | None = None
-        self.audio: AudioManager | None = None
-        self.outputs: OutputManager | None = None
+        self.scenes: Any | None = None
+        self.audio: Any | None = None
+        self.outputs: Any | None = None
         self.collection_name = config.ui.last_collection or DEFAULT_COLLECTION
         self.restart_required = False
         self._loading = False
