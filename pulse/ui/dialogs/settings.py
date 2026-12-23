@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from pulse import APP_NAME, __version__
 from pulse.config import AppConfig, DEFAULT_HOTKEYS, EncoderConfig, VideoConfig
 from pulse.engine.audio_base import DESKTOP_TYPE, MIC_TYPE
-from pulse.engine.outputs import STREAM_PRESETS, list_encoders, rate_controls
+from pulse.engine.outputs import STREAM_PRESETS, rate_controls
 from pulse.engine.studio import Studio
 from pulse.ui import theme
 
@@ -64,21 +64,19 @@ class EncoderEditor(QGroupBox):
         if self._allow_auto:
             self.video_encoder.addItem("Авто (аппаратный H.264, если доступен; иначе x264)", "auto")
         if engine is None:
-            video_encoders = list_encoders(video=True)
-            audio_encoders = list_encoders(video=False)
-        else:
-            catalog = [
-                item for item in engine.catalog("encoder")
-                if (engine.encoder_caps(item["id"]) & engine.ENCODER_CAP_HIDDEN) == 0
-            ]
-            video_encoders = [
-                (item["id"], item["name"]) for item in catalog
-                if int(item["flags"]) == 1
-            ]
-            audio_encoders = [
-                (item["id"], item["name"]) for item in catalog
-                if int(item["flags"]) == 0
-            ]
+            raise RuntimeError("EncoderEditor требует активный Pulse C Engine.")
+        catalog = [
+            item for item in engine.catalog("encoder")
+            if (engine.encoder_caps(item["id"]) & engine.ENCODER_CAP_HIDDEN) == 0
+        ]
+        video_encoders = [
+            (item["id"], item["name"]) for item in catalog
+            if int(item["flags"]) == 1
+        ]
+        audio_encoders = [
+            (item["id"], item["name"]) for item in catalog
+            if int(item["flags"]) == 0
+        ]
         for encoder_id, name in video_encoders:
             self.video_encoder.addItem(name, encoder_id)
         self._select(self.video_encoder, cfg.video_encoder)
@@ -356,15 +354,9 @@ class AudioPage(QWidget):
     def __init__(self, cfg: AppConfig, engine=None):
         super().__init__()
         if engine is None:
-            from pylibobs import audio_monitoring_available, enum_audio_monitoring_devices
-
-            monitoring_available = audio_monitoring_available
-            monitoring_devices = lambda: [
-                (device.name, device.id) for device in enum_audio_monitoring_devices()
-            ]
-        else:
-            monitoring_available = engine.audio_monitoring_available
-            monitoring_devices = engine.audio_monitoring_devices
+            raise RuntimeError("AudioPage требует активный Pulse C Engine.")
+        monitoring_available = engine.audio_monitoring_available
+        monitoring_devices = engine.audio_monitoring_devices
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 16, 18, 16)
         general, form = _form("Общие")
@@ -432,14 +424,11 @@ class AudioPage(QWidget):
     def _fill_devices(combo: QComboBox, type_id: str, current: str, engine=None) -> None:
         combo.addItem("По умолчанию", "default")
         if engine is None:
-            from pulse.engine.audio import AudioManager
-
-            devices = AudioManager.input_devices(type_id)
-        else:
-            try:
-                devices = engine.input_devices(type_id)
-            except Exception:
-                devices = []
+            raise RuntimeError("AudioPage требует активный Pulse C Engine.")
+        try:
+            devices = engine.input_devices(type_id)
+        except Exception:
+            devices = []
         for name, device_id in devices:
             if device_id != "default":
                 combo.addItem(name, device_id)
