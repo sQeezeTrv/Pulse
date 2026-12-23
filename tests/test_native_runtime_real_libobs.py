@@ -70,6 +70,7 @@ def test_native_studio_builds_scene_collection_on_real_libobs(tmp_path, monkeypa
     from pulse.config import AppConfig
     from pulse.engine.studio import Studio
 
+    monkeypatch.setenv("PULSE_ENGINE_BACKEND", "native")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
