@@ -6,7 +6,7 @@ import logging
 import time
 
 from pulse.engine.outputs import (
-    OutputManager, _Job, _RECORD_OUTPUTS, STATE_ACTIVE, STATE_RECONNECTING,
+    OutputManagerBase, _Job, _RECORD_OUTPUTS, STATE_ACTIVE, STATE_RECONNECTING,
     STATE_STARTING, STATE_STOPPING, START_TIMEOUT_SECONDS, STOP_TIMEOUT_SECONDS,
     video_encoder_settings,
 )
@@ -15,7 +15,7 @@ from pulse.native_engine import NativeEngine
 log = logging.getLogger(__name__)
 
 
-class NativeOutputManager(OutputManager):
+class NativeOutputManager(OutputManagerBase):
     def __init__(self, config, engine: NativeEngine, parent=None):
         super().__init__(config, parent)
         self.engine = engine
