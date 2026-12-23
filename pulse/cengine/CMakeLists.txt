@@ -26,6 +26,10 @@ check_symbol_exists(
     obs_sceneitem_set_bounds_crop "obs.h"
     PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_SET
 )
+check_symbol_exists(
+    obs_source_get_monitoring_enabled "obs.h"
+    PULSE_HAVE_OBS_SOURCE_MONITORING_ENABLED
+)
 unset(CMAKE_REQUIRED_INCLUDES)
 unset(CMAKE_REQUIRED_LIBRARIES)
 
@@ -71,6 +75,9 @@ target_compile_definitions(pulse_cengine PRIVATE PULSE_ENGINE_BUILD)
 
 if(PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_GET AND PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP_SET)
     target_compile_definitions(pulse_cengine PRIVATE PULSE_HAVE_OBS_SCENEITEM_BOUNDS_CROP)
+endif()
+if(PULSE_HAVE_OBS_SOURCE_MONITORING_ENABLED)
+    target_compile_definitions(pulse_cengine PRIVATE PULSE_HAVE_OBS_SOURCE_MONITORING_ENABLED)
 endif()
 set_target_properties(pulse_cengine PROPERTIES
     C_VISIBILITY_PRESET hidden
