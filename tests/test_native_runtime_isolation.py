@@ -613,3 +613,34 @@ def test_native_engine_reads_encoder_capabilities_from_c_abi():
     ) if result else None
 
     assert engine.encoder_caps("obs_x264") == 0x9
+
+def test_native_auto_encoder_selection_skips_deprecated_and_internal_types():
+    pytest.importorskip("PySide6")
+    from pulse.engine.native_outputs import NativeOutputManager
+    from pulse.native_engine import NativeEngine
+
+    class FakeEngine:
+        ENCODER_CAP_HIDDEN = NativeEngine.ENCODER_CAP_HIDDEN
+
+        @staticmethod
+        def catalog(category):
+            assert category == "encoder"
+            return [
+                {"id": "obs_x264", "name": "x264", "flags": 1},
+                {"id": "deprecated_h264", "name": "Deprecated", "flags": 1},
+                {"id": "internal_h264", "name": "Internal", "flags": 1},
+                {"id": "aac", "name": "AAC", "flags": 0},
+            ]
+
+        @staticmethod
+        def encoder_caps(type_id):
+            return {
+                "obs_x264": 0,
+                "deprecated_h264": NativeEngine.ENCODER_CAP_DEPRECATED,
+                "internal_h264": NativeEngine.ENCODER_CAP_INTERNAL,
+                "aac": 0,
+            }[type_id]
+
+    manager = NativeOutputManager(SimpleNamespace(), FakeEngine())
+
+    assert manager._video_encoder_candidates("auto") == ["obs_x264"]
