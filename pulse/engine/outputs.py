@@ -44,65 +44,12 @@ _FILENAME_BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 # Кодировщики
 # ----------------------------------------------------------------------
 
-def _encoder_type(encoder_id: str) -> int:
-    """0 — аудио, 1 — видео."""
-    from pylibobs._ffi import get_lib
-
-    return int(get_lib().obs_get_encoder_type(encoder_id.encode()))
-
-
-def list_encoders(video: bool) -> list[tuple[str, str]]:
-    """Доступные неустаревшие кодировщики [(id, название)]."""
-    from pylibobs import (
-        EncoderCaps, enum_encoder_types, get_encoder_caps, get_encoder_display_name,
-    )
-
-    result = []
-    for encoder_id in enum_encoder_types():
-        if (_encoder_type(encoder_id) == 1) != video:
-            continue
-        caps = get_encoder_caps(encoder_id)
-        if caps & (EncoderCaps.DEPRECATED | EncoderCaps.INTERNAL):
-            continue
-        result.append((encoder_id, get_encoder_display_name(encoder_id) or encoder_id))
-    return result
-
-
 def rate_controls(encoder_id: str) -> list[str]:
     if encoder_id == "obs_x264":
         return ["CBR", "VBR", "CRF"]
     if encoder_id == "auto":
         return ["CBR", "VBR"]
     return ["CBR", "VBR", "CQP"]
-
-
-def video_encoder_candidates(encoder_id: str) -> list[str]:
-    """Return ordered available H.264 choices for automatic mode."""
-    if encoder_id != "auto":
-        return [encoder_id]
-
-    available = {name for name, _label in list_encoders(video=True)}
-    # RTMP services commonly require H.264. Never select an arbitrary video
-    # encoder here: the first registered encoder could be HEVC or AV1.
-    priority = (
-        "obs_nvenc_h264_tex",
-        "ffmpeg_nvenc",
-        "h264_texture_amf",
-        "obs_qsv11_v2",
-        "obs_qsv11",
-        "ffmpeg_vaapi_tex",
-        "obs_x264",
-        "ffmpeg_openh264",
-    )
-    candidates = [candidate for candidate in priority if candidate in available]
-    if not candidates:
-        raise RuntimeError("libobs не обнаружил доступного H.264-кодировщика для RTMP.")
-    return candidates
-
-
-def resolve_video_encoder(encoder_id: str) -> str:
-    """Resolve automatic selection to the preferred available H.264 encoder."""
-    return video_encoder_candidates(encoder_id)[0]
 
 
 def video_encoder_settings(encoder_id: str, cfg: EncoderConfig) -> dict:
