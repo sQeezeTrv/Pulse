@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PULSE_ENGINE_ABI_VERSION 5u
+#define PULSE_ENGINE_ABI_VERSION 6u
 
 #if defined(_WIN32)
 #  if defined(PULSE_ENGINE_BUILD)
@@ -276,6 +276,13 @@ PULSE_ENGINE_API pulse_engine_result_t pulse_engine_type_get(
     char *type_id, size_t type_capacity,
     char *display_name, size_t display_name_capacity,
     uint32_t *out_flags);
+
+/* Raw libobs encoder capability bits; used to hide deprecated/internal encoders. */
+#define PULSE_ENGINE_ENCODER_CAP_DEPRECATED (1u << 0)
+#define PULSE_ENGINE_ENCODER_CAP_INTERNAL   (1u << 3)
+
+PULSE_ENGINE_API pulse_engine_result_t pulse_engine_encoder_get_caps(
+    pulse_engine_t *engine, const char *type_id, uint32_t *out_caps);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_count(
     pulse_engine_t *engine, uint32_t *out_count);
 PULSE_ENGINE_API pulse_engine_result_t pulse_engine_input_type_get(
