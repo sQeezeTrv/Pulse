@@ -17,6 +17,7 @@ class FakeEmitter(QObject):
 class FakeRuntime:
     def __init__(self, _config):
         self.canvas_size = (1920, 1080)
+        self.native = object()
         self.events = []
 
     def start(self):
@@ -49,23 +50,24 @@ def test_start_failure_cleans_up_initialized_components_without_saving(monkeypat
     events = runtime.events
 
     class Scenes(FakeScenes):
-        def __init__(self, canvas_size, parent):
+        def __init__(self, native, canvas_size, parent):
             super().__init__(parent, events)
 
     class Audio(FakeAudio):
-        def __init__(self, scenes, audio_config, parent):
+        def __init__(self, scenes, audio_config, engine, parent):
             super().__init__(parent, events)
 
     class Outputs(FakeOutputs):
-        def __init__(self, config, parent):
+        def __init__(self, config, engine, parent):
             super().__init__(parent, events)
 
-    monkeypatch.setattr(studio_module, "ObsRuntime", lambda _config: runtime)
-    monkeypatch.setattr(studio_module, "SceneCollection", Scenes)
-    monkeypatch.setattr(studio_module, "AudioManager", Audio)
-    monkeypatch.setattr(studio_module, "OutputManager", Outputs)
+    from pulse.engine import native_audio, native_outputs, native_scenes
 
-    studio = studio_module.Studio(config)
+    monkeypatch.setattr(native_scenes, "NativeSceneCollection", Scenes)
+    monkeypatch.setattr(native_audio, "NativeAudioManager", Audio)
+    monkeypatch.setattr(native_outputs, "NativeOutputManager", Outputs)
+
+    studio = studio_module.Studio(config, runtime=runtime)
 
     def fail_open(_name):
         raise RuntimeError("collection restore failed")
