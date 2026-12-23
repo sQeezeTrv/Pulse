@@ -308,13 +308,6 @@ bool copy_text(const char *value, char *buffer, size_t capacity)
     return true;
 }
 
-typedef struct scene_item_lookup {
-    uint32_t target;
-    uint32_t index;
-    obs_sceneitem_t *item;
-    uint32_t count;
-} scene_item_lookup_t;
-
 bool find_scene_item(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
 {
     scene_item_lookup_t *lookup = param;
