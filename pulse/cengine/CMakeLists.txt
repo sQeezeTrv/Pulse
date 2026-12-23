@@ -103,7 +103,7 @@ target_link_libraries(pulse_cengine
 )
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(pulse_cengine PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(pulse_cengine PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
 add_executable(pulse_cengine_smoke
