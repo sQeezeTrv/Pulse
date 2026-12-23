@@ -43,8 +43,15 @@ run_real_libobs_smoke() {
 if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
     run_real_libobs_smoke
 elif command -v xvfb-run >/dev/null 2>&1; then
-    xvfb-run -a env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 \
-        LIBGL_ALWAYS_SOFTWARE=1 run_real_libobs_smoke
+    (
+        cd "${ROOT}"
+        xvfb-run -a env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 \
+            LIBGL_ALWAYS_SOFTWARE=1 \
+            PULSE_RUN_REAL_LIBOBS_TEST=1 \
+            PULSE_ENGINE_BACKEND=native \
+            PULSE_CENGINE_PATH="${BUILD_DIR}/libpulse_cengine.so" \
+            python -m pytest -q tests/test_native_runtime_real_libobs.py
+    )
 else
     echo "Skipping real libobs runtime smoke test: no display or xvfb-run."
 fi
