@@ -129,6 +129,7 @@ def test_apply_video_uses_new_output_fps_for_preview_divisor(monkeypatch):
     monkeypatch.setattr(
         runtime, "_install_preview_callback",
         lambda preview_fps=None, output_fps=None: installed.append((preview_fps, output_fps)),
+        raising=False,
     )
 
     runtime.apply_video(VideoConfig(fps=60))
