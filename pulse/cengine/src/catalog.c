@@ -222,3 +222,21 @@ pulse_engine_result_t pulse_engine_source_get(
     *out_source = source;
     return PULSE_ENGINE_OK;
 }
+
+
+pulse_engine_result_t pulse_engine_source_name_exists(
+    pulse_engine_t *engine, const char *name, int *out_exists)
+{
+    obs_source_t *source;
+
+    if (engine == NULL || name == NULL || out_exists == NULL)
+        return PULSE_ENGINE_ERROR_INVALID_ARGUMENT;
+    if (engine->state != PULSE_ENGINE_STATE_STARTED)
+        return PULSE_ENGINE_ERROR_NOT_STARTED;
+
+    source = obs_get_source_by_name(name);
+    *out_exists = source != NULL;
+    if (source != NULL)
+        obs_source_release(source);
+    return PULSE_ENGINE_OK;
+}
