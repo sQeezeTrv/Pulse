@@ -111,7 +111,7 @@ class _Job:
     error: str = ""
 
 
-class OutputManager(QObject):
+class OutputManagerBase(QObject):
     """Запись и трансляция. Состояния опрашиваются методом tick() из таймера GUI."""
 
     state_changed = Signal(str, str)      # kind, state
@@ -171,61 +171,6 @@ class OutputManager(QObject):
     # ------------------------------------------------------------------
     # Backend-specific start/stop operations live in NativeOutputManager.
 
-    def _launch(self, job: _Job) -> bool:
-        output = job.output
-
-        def on_start(_data, _job=job):
-            _job.started_signal = True
-            _job.reconnecting = False
-
-        def on_stop(_data, _job=job):
-            _job.stopped_signal = True
-
-        def on_reconnect(_data, _job=job):
-            _job.reconnecting = True
-
-        # Register before start(): libobs may emit a signal immediately.
-        self._jobs[job.kind] = job
-        try:
-            output.connect_signal("start", on_start)
-            output.connect_signal("stop", on_stop)
-            output.connect_signal("reconnect", on_reconnect)
-            output.connect_signal("reconnect_success", on_start)
-            self.state_changed.emit(job.kind, STATE_STARTING)
-            if not output.start():
-                message = output.last_error or "libobs отказался запускать вывод."
-                self._jobs.pop(job.kind, None)
-                self._dispose(job)
-                self.error.emit(message)
-                return False
-        except Exception as exc:
-            self._jobs.pop(job.kind, None)
-            self._dispose(job)
-            self.error.emit(f"Не удалось запустить вывод: {exc}")
-            return False
-        return True
-
-    # ------------------------------------------------------------------
-    # Остановка и опрос
-    # ------------------------------------------------------------------
-
-    def stop(self, kind: str) -> None:
-        job = self._jobs.get(kind)
-        if job is None or job.state == STATE_STOPPING:
-            return
-        job.state = STATE_STOPPING
-        job.stop_requested_at = time.monotonic()
-        try:
-            job.output.stop(wait=False)
-        except Exception as exc:
-            job.error = f"Ошибка при остановке вывода: {exc}"
-            log.exception("Output.stop failed for %s", kind)
-            try:
-                job.output.force_stop()
-            except Exception:
-                log.exception("Output.force_stop failed for %s", kind)
-        self.state_changed.emit(kind, STATE_STOPPING)
-
     def stop_all_blocking(self, timeout: float = 10.0) -> None:
         """Остановить всё и дождаться завершения (при выходе из приложения)."""
         for kind in list(self._jobs):
@@ -240,41 +185,6 @@ class OutputManager(QObject):
             except Exception:
                 log.debug("force_stop failed", exc_info=True)
             self._finish(job, "Принудительная остановка")
-
-    def tick(self) -> None:
-        now = time.monotonic()
-        for kind, job in list(self._jobs.items()):
-            if job.stopped_signal:
-                error = job.error or job.output.last_error or ""
-                self._finish(job, error)
-                continue
-            new_state = job.state
-            if job.state != STATE_STOPPING:
-                if job.reconnecting:
-                    new_state = STATE_RECONNECTING
-                elif job.started_signal:
-                    new_state = STATE_ACTIVE
-            if new_state == STATE_ACTIVE and not job.active_since:
-                job.active_since = now
-            if new_state != job.state:
-                job.state = new_state
-                self.state_changed.emit(kind, new_state)
-            if job.state == STATE_STOPPING and job.stop_requested_at:
-                if now - job.stop_requested_at > STOP_TIMEOUT_SECONDS:
-                    try:
-                        job.output.force_stop()
-                    except Exception:
-                        log.exception("force_stop failed after stop timeout for %s", kind)
-                    self._finish(job, job.error or "Превышено время ожидания остановки.")
-                    continue
-            if job.state == STATE_STARTING and now - job.begun_at > START_TIMEOUT_SECONDS:
-                try:
-                    job.output.force_stop()
-                except Exception:
-                    log.exception("force_stop failed after start timeout for %s", kind)
-                self._finish(job, "Превышено время ожидания запуска.")
-                continue
-            self._update_bitrate(job, now)
 
     @staticmethod
     def _update_bitrate(job: _Job, now: float) -> None:
