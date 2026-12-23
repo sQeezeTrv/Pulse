@@ -100,6 +100,24 @@ def test_native_studio_builds_scene_collection_on_real_libobs(tmp_path, monkeypa
         assert nested_ref.source.name == "Сцена 3"
         studio.scenes.remove_item(nested_ref)
         assert studio.scenes.remove_scene("Сцена 3")
+
+        input_ids = {item["id"] for item in studio.runtime.native.input_types()}
+        source_type = next(
+            (candidate for candidate in ("color_source", "image_source")
+             if candidate in input_ids),
+            None,
+        )
+        assert source_type is not None, "OBS test modules expose no simple video input"
+        source_settings = studio.runtime.native.source_defaults(source_type)
+        source_ref = studio.scenes.add_source(
+            source_type, "Pulse Integration Source", source_settings
+        )
+        assert source_ref is not None
+        assert source_ref.source.name == "Pulse Integration Source"
+        assert source_ref.source.id == source_type
+        assert any(item.id == source_ref.id for item in studio.scenes.items())
+        studio.scenes.remove_item(source_ref)
+
         assert studio.audio is not None
         assert studio.outputs is not None
 
