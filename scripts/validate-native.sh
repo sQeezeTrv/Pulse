@@ -8,6 +8,14 @@ cmake -S "${ROOT}/pulse/cengine" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Debug
 cmake --build "${BUILD_DIR}" --parallel
 ctest --test-dir "${BUILD_DIR}" --output-on-failure
 
+# The Python package build must compile the callback bridge; do not silently
+# accept pytest.importorskip() as evidence that native preview is available.
+(
+    cd "${ROOT}"
+    python -c "from pulse._preview_bridge import PreviewBridge; print(PreviewBridge)"
+    python -m pytest -q tests/test_preview_bridge.py
+)
+
 # Verify that an independent CMake project can consume the installed package.
 PACKAGE_PREFIX="${ROOT}/build/cengine-package"
 CONSUMER_BUILD="${ROOT}/build/cengine-consumer"
