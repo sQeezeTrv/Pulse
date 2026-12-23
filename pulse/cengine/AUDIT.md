@@ -344,3 +344,17 @@ Native scene adapter импортировал общий `geometry.py`, а то�
 
 Это подтверждает изоляцию импортов и выбранные regression paths, но не заменяет
 полный UI тест и реальный запуск Native backend.
+
+## 16. CI: полный Linux build + regression gate
+
+Успешный GitHub Actions run `51207455490` подтвердил на Ubuntu 24.04
+с libobs 30.0.2:
+
+- C Engine компилируется без ошибок;
+- C lifecycle smoke test проходит под Xvfb;
+- install/export package собирается и подключается независимым consumer-проектом;
+- Python regression suite проходит: **27 passed**.
+
+Эта проверка покрывает libobs 30 и headless CI. Она не подтверждает пока
+совместимость с libobs 33 из CachyOS, реальный Wayland/PipeWire capture,
+длительный preview, запись или RTMP.
