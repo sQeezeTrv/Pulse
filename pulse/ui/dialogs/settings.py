@@ -69,7 +69,7 @@ class EncoderEditor(QGroupBox):
         else:
             catalog = [
                 item for item in engine.catalog("encoder")
-                if (engine.encoder_caps(item["id"]) & 0x9) == 0
+                if (engine.encoder_caps(item["id"]) & engine.ENCODER_CAP_HIDDEN) == 0
             ]
             video_encoders = [
                 (item["id"], item["name"]) for item in catalog
