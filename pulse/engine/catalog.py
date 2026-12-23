@@ -162,7 +162,7 @@ def list_filter_types(audio: bool | None, engine) -> list[tuple[str, str]]:
 
 
 def list_transition_types(engine) -> list[tuple[str, str]]:
-    """Переходы через native catalog либо legacy bindings."""
+    """Переходы из каталога Pulse C Engine."""
     return [(item["id"], item["name"]) for item in engine.catalog("transition")]
 
 
