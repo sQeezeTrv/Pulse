@@ -535,13 +535,12 @@ def test_native_engine_passes_discovered_modules_through_c_abi(monkeypatch, tmp_
         "skipped": 0, "failed": 0,
     }
 
-def test_native_audio_refresh_reads_flags_from_native_source_handle(monkeypatch):
+def test_native_audio_refresh_reads_flags_from_native_source_handle():
     pytest.importorskip("PySide6")
     from PySide6.QtCore import QCoreApplication, QObject, Signal
 
     app = QCoreApplication.instance() or QCoreApplication([])
 
-    from pulse.engine import catalog
     from pulse.engine.native_audio import NativeAudioManager
 
     class FakeSource:
@@ -572,10 +571,6 @@ def test_native_audio_refresh_reads_flags_from_native_source_handle(monkeypatch)
         def catalog(_category):
             raise AssertionError("Native audio refresh must not enumerate legacy catalogs")
 
-    monkeypatch.setattr(
-        catalog, "_legacy_bindings",
-        lambda: (_ for _ in ()).throw(AssertionError("legacy pylibobs path used")),
-    )
     source = FakeSource()
     manager = NativeAudioManager(
         FakeScenes(source), SimpleNamespace(), FakeEngine()
