@@ -76,7 +76,7 @@ class _ModuleSummary(ctypes.Structure):
     ]
 
 
-_ENGINE_ABI_VERSION = 6
+_ENGINE_ABI_VERSION = 7
 
 
 _SCALE_TYPES = {
@@ -1006,6 +1006,10 @@ class NativeEngine:
             ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)
         ]
         lib.pulse_engine_source_get.restype = ctypes.c_int
+        lib.pulse_engine_source_name_exists.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)
+        ]
+        lib.pulse_engine_source_name_exists.restype = ctypes.c_int
         lib.pulse_engine_save_sources_json.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t
         ]
@@ -1458,6 +1462,16 @@ class NativeEngine:
             self._handle, type_id.encode(), ctypes.byref(caps)
         ))
         return int(caps.value)
+
+    def source_name_exists(self, name: str) -> bool:
+        """Check libobs global source names without entering the legacy pylibobs layer."""
+        if not self._started:
+            raise RuntimeError("Движок не запущен.")
+        exists = ctypes.c_int()
+        self._check(self._lib.pulse_engine_source_name_exists(
+            self._handle, name.encode("utf-8"), ctypes.byref(exists)
+        ))
+        return bool(exists.value)
 
     def input_types(self) -> list[dict[str, Any]]:
         if not self._started:
