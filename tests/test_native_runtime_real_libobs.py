@@ -101,10 +101,13 @@ def test_native_studio_builds_scene_collection_on_real_libobs(tmp_path, monkeypa
         studio.scenes.remove_item(nested_ref)
         assert studio.scenes.remove_scene("Сцена 3")
 
-        input_ids = {item["id"] for item in studio.runtime.native.input_types()}
+        input_types = studio.runtime.native.input_types()
         source_type = next(
-            (candidate for candidate in ("color_source", "image_source")
-             if candidate in input_ids),
+            (
+                item["id"] for item in input_types
+                if item["unversioned_id"] in {"color_source", "image_source"}
+                or item["id"] in {"color_source", "image_source"}
+            ),
             None,
         )
         assert source_type is not None, "OBS test modules expose no simple video input"
