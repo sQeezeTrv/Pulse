@@ -658,9 +658,9 @@ def test_native_runtime_delivers_preview_frame_and_can_restart(monkeypatch):
             ("timestamp", ctypes.c_uint64),
         ]
 
-    callback_type = ctypes.CFUNCTYPE(
-        None, ctypes.c_void_p, ctypes.POINTER(VideoData)
-    )
+    from pulse.native_engine import NativeEngine as NativeEngineAdapter
+
+    callback_type = NativeEngineAdapter.raw_video_callback_type
 
     class FakeNative:
         raw_video_callback_type = callback_type
@@ -741,7 +741,8 @@ def test_native_runtime_delivers_preview_frame_and_can_restart(monkeypatch):
         # This calls the compiled C bridge callback registered with the fake
         # engine, following the same callback ABI used by libobs.
         native.callback(
-            ctypes.c_void_p(native.param), ctypes.byref(video_frame)
+            ctypes.c_void_p(native.param),
+            ctypes.cast(ctypes.byref(video_frame), ctypes.c_void_p),
         )
 
         frame = runtime.take_frame()
